@@ -42,8 +42,10 @@
  *                1,5 s bekleyip sürüş çevrimi. ECU NORMAL'e ~11 s'de (1 s sıfır akım + rampa).
  *   A2  DERATE   kısa: dolu bataryaya hızlı şarj (SOC %88, 0,7C) -> hücre gerilimi üst sınıra yaklaşır
  *                -> SOP şarj payı (cause 8) -> DERATE (< 1 s). Tekrar: şarj biter, eski SOC, sürüş.
- *                uzun: soğutma arızası (R_u x4, twin cooling_fault). ECU'ya söylenmez; ECU R_u
- *                kestiriminden bulur (açılıştan >= 120 s sonra) -> soğutma alarmı, izin %70.
+ *                uzun: soğutma arızası (R_u x8, pot yoksa; twin cooling_fault) + otoyol sürüşü (pedal
+ *                %50, ~1,5C): ısı akmazsa R_u gözlenemez. ECU'ya söylenmez; ECU R_u kestiriminden
+ *                bulur (açılıştan >= 120 s sonra, ~1 dk) -> soğutma alarmı, izin %70. Tekrar: onarım,
+ *                hazır çevrim.
  *   A3  LIMP     sıcaklık sensörü kopuk: 0x101 T = -40 °C -> ECU sensör teşhisi -> LIMP (%25).
  *   D4  STOP     kısa: ölçüm hattı kopuk: 0x101/0x102/hücre çerçeveleri gitmez -> ECU 0,5 s'de SAFE.
  *                uzun: aşırı ısınma (dış ısı / termal olay): paket 0,5 °C/s ile 62 °C'ye -> termal
@@ -52,8 +54,8 @@
  *                ECU SAFE-STOP'ta açılır (yalnız BMS_SAFETY=1 ECU derlemesinde).
  *   SAFE ve LIMP kilitlidir: çıkış NORMAL butonuyla (servis yeniden başlatması).
  * Şiddet (A0 potu ya da seri "v"): uzun basış arızalarının büyüklüğü, arıza sürerken değiştirilebilir;
- *   soğutma arızası R_u x(1 + 7 s), aşırı ısınma hızı 1,17 s °C/s (s = 0..1). Pot yoksa s = 3/7:
- *   R_u x4 ve 0,5 °C/s (önceki sabit değerler). Arıza sürerken şiddet değişince LCD 3 s gösterir.
+ *   soğutma arızası R_u x(1 + 7 s), aşırı ısınma hızı 1,17 s °C/s (s = 0..1). Pot yoksa s = 3/7
+ *   (0,5 °C/s), soğutma arızası ise x8 (SEV_COOL_DEF); "v 43" ikisini de eski x4 / 0,5 °C/s'ye sabitler. Arıza sürerken şiddet değişince LCD 3 s gösterir.
  * Yaşlanma (seri "y <SOH %>"): ikizin kapasitesi SOH katı, direnci 1 + 1,31 (1 - SOH) katı
  *   (twin_model.h TW_AGE_BETA, Kirkaldy 40 hücre). ECU'ya söylenmez; EKF k_R'den bulur (Ψ_H).
  *   D3 basılı açılış  sıcak gün: ortam = LM35 + 15 °C (LM35 yoksa 40 °C; twin hot_day).
@@ -121,6 +123,10 @@ const char EV_TXT[N_EV][2][17] PROGMEM = {
   { "ISINMA>LIMP>STOP", "ISINMA: SOGUYOR " } };
 const float    T_HEAT_MAX = 62.0f, HEAT_RATE = 0.05f;   /* °C, °C/örnek (0,5 °C/s; ECU hız teşhisi 2) */
 const float    SEV_DEF  = 3.0f / 7.0f;    /* pot yoksa şiddet: R_u x4 (twin cooling_fault), 0,5 °C/s */
+const float    SEV_COOL_DEF = 1.0f;        /* pot ve "v" yoksa soğutma arızası R_u x8 (tespit kısalsın) */
+const float    COOL_PEDAL = 0.5f;          /* soğutma arızasında otoyol: pedal %50, akım ECU izniyle
+                                              ~1,5C'de sınırlanır (~90 km/h). Isı akışı tespiti hızlandırır:
+                                              SIL 2026-11-30 çevrim x4 418 s -> otoyol x8 54 s (açılış +120 s) */
 const float    T_HOT    = 15.0f;           /* sıcak gün ortam ofseti [°C] (25 + 15 = twin hot_day 40 °C) */
 const uint32_t TX_PERIOD = 100;            /* ms, = BMS_TS */
 const float    DT = 0.1f;
@@ -323,10 +329,13 @@ void sendCommand(uint8_t cmd, int16_t value, uint32_t now)
 /* ---------------------------------------------------------------- sensörler ve butonlar */
 void press(uint8_t k, uint8_t lng, uint32_t now);
 
+/* soğutma arızası R_u çarpanı: "v" > pot > SEV_COOL_DEF */
+float coolK() { return 1.0f + 7.0f * ((sev_force < 0 && !have_pot) ? SEV_COOL_DEF : sev); }
+
 void setCoolFault(uint8_t on)
 {
   cool_fault = on;
-  tw.ru_k = on ? 1.0f + 7.0f * sev : 1.0f;
+  tw.ru_k = on ? coolK() : 1.0f;
   Serial.print(on ? F("cooling fault ON (R_u x") : F("cooling fault OFF"));
   if (on) { Serial.print(tw.ru_k, 1); Serial.print(')'); }
   Serial.println();
@@ -365,7 +374,7 @@ void readInputs(uint8_t tick, uint32_t now)
     const float p = (analogRead(PIN_POT) - 30) * (1.0f / 960.0f);
     sev = p < 0.0f ? 0.0f : (p > 1.0f ? 1.0f : p);
   } else sev = SEV_DEF;
-  if (cool_fault) tw.ru_k = 1.0f + 7.0f * sev;
+  if (cool_fault) tw.ru_k = coolK();
   if ((cool_fault || heat_on == 1) && fabsf(sev - sev_shown) > 0.03f) {   /* LCD 3 s */
     sev_shown = sev;  ev_sev = 1;  ev_until = now + 3000;
   }
@@ -456,7 +465,9 @@ void press(uint8_t k, uint8_t lng, uint32_t now)
 {
   if (k == B_DER && lng) {                            /* soğutma arızası (gizli; ECU kendisi bulur) */
     setCoolFault(!cool_fault);
-    if (cool_fault && mode != M_PEDAL) mode = M_PROF; /* ısı akışı gerekir: sürüş */
+    /* ısı akışı gerekir: otoyol sürüşü (COOL_PEDAL); onarılınca hazır çevrime dön */
+    if (cool_fault) { mode = M_PEDAL;  pedal = COOL_PEDAL;  pedal_armed = 1; }
+    else            { mode = M_PROF;   pedal = 0.0f; }
     notify(EV_COOL, cool_fault, now);  return;
   }
   if (k == B_STOP && lng) {                           /* aşırı ısınma -> anomali LIMP -> 60 °C SAFE */
