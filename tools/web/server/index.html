@@ -405,7 +405,7 @@
   <!-- eşikte renklenen kutular: renk yalnız eşiği bir BMS kuralına bağlı olanlarda (sıcaklık 45/55/60 = DERATE/LIMP/SAFE,
        güç sınırı = durum, CAN hata sayacı 128 = error passive); diğerleri nötr seri renginde -->
   <div class="wide stats" id="stats"></div>
-  <div class="card wide"><h2>Gauges <small>coloured zones = BMS thresholds</small></h2><div class="gauges" id="gauges"></div></div>
+  <div class="card wide"><h2 title="coloured zones = BMS thresholds">Gauges </h2><div class="gauges" id="gauges"></div></div>
   <!-- tüm ham değerler: çoğu yukarıdaki kutularda, varsayılan kapalı -->
   <details class="card wide more"><summary>All live values <small id="kpi_t"></small></summary>
     <div class="kpis" style="padding:0 14px 12px">
@@ -441,7 +441,7 @@
   </div>
 
   <div class="card wide">
-    <h2>Stress index Ψ <small>Ψ = 1 − Π(1 − Ψ_i), the combined load of all conditions; I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits</small></h2>
+    <h2 title="Ψ = 1 − Π(1 − Ψ_i), the combined load of all conditions; I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits">Stress index Ψ </h2>
     <div class="grid" style="padding:0">
       <div>
         <div id="crits"></div>
@@ -456,24 +456,24 @@
   <div class="card"><h2>Temperatures (°C)</h2><div class="plot"><canvas id="c_tmp"></canvas></div></div>
   <div class="card"><h2>Group voltage, min and max (V)</h2><div class="plot"><canvas id="c_v"></canvas></div></div>
   <div class="card"><h2>State of charge (%)</h2><div class="plot"><canvas id="c_soc"></canvas></div></div>
-  <div class="card"><h2>Power: used and allowed (kW) <small>+ drive, − charge / regeneration</small></h2><div class="plot"><canvas id="c_pow"></canvas></div></div>
-  <div class="card"><h2>Vehicle speed (km/h) <small>from the digital twin (gateway --emu)</small></h2><div class="plot"><canvas id="c_spd"></canvas></div></div>
+  <div class="card"><h2 title="+ drive, − charge / regeneration">Power: used and allowed (kW) </h2><div class="plot"><canvas id="c_pow"></canvas></div></div>
+  <div class="card"><h2 title="from the digital twin (gateway --emu)">Vehicle speed (km/h) </h2><div class="plot"><canvas id="c_spd"></canvas></div></div>
   <!-- ikincil grafikler varsayılan kapalı: ekran sade kalsın, açınca yeniden boyutlanır -->
-  <details class="card wide more" id="more"><summary>More charts <small>temperature rise rate, cell spread, ageing, damage, k_R, capacity SOH, CAN errors</small></summary>
+  <details class="card wide more" id="more"><summary title="Temperature rise rate, cell spread, ageing, damage, k_R, capacity SOH, CAN errors">More charts</summary>
   <div class="grid">
-    <div class="card"><h2>Temperature rise rate (°C/min) <small>Ψ_Tdot starts at 3, full at 10</small></h2><div class="plot"><canvas id="c_td"></canvas></div></div>
-    <div class="card"><h2>Cell group spread V_max − V_min (mV) <small>Ψ_B starts at 50, full at 150 (at |I| &lt; 2 A)</small></h2><div class="plot"><canvas id="c_dv"></canvas></div></div>
-    <div class="card"><h2>Ageing rate vs. 25 °C reference (×) <small>cycle: S(T, SOC, DoD)·|I|/0.5C; calendar: α(V, T), counted above 2×</small></h2><div class="plot"><canvas id="c_age"></canvas></div></div>
+    <div class="card"><h2 title="Ψ_Tdot starts at 3, full at 10">Temperature rise rate (°C/min) </h2><div class="plot"><canvas id="c_td"></canvas></div></div>
+    <div class="card"><h2 title="Ψ_B starts at 50, full at 150 (at |I| < 2 A)">Cell group spread V_max − V_min (mV) </h2><div class="plot"><canvas id="c_dv"></canvas></div></div>
+    <div class="card"><h2 title="cycle: S(T, SOC, DoD)·|I|/0.5C; calendar: α(V, T), counted above 2×">Ageing rate vs. 25 °C reference (×) </h2><div class="plot"><canvas id="c_age"></canvas></div></div>
     <div class="card"><h2>Accumulated ageing damage (reference full cycles)</h2><div class="plot"><canvas id="c_dmg"></canvas></div></div>
-    <div class="card"><h2>Internal resistance scale k_R <small>EKF estimate; Ψ_H from 1.2 to 1.3 (SOH ~80 %)</small></h2><div class="plot"><canvas id="c_kr"></canvas></div></div>
-    <div class="card"><h2>Capacity SOH (%) <small>learned between rests, stored in flash</small></h2><div class="plot"><canvas id="c_soh"></canvas></div></div>
-    <div class="card"><h2>CAN error counters <small>error passive at 128, bus-off at 256</small></h2><div class="plot"><canvas id="c_can"></canvas></div></div>
+    <div class="card"><h2 title="EKF estimate; Ψ_H from 1.2 to 1.3 (SOH ~80 %)">Internal resistance scale k_R </h2><div class="plot"><canvas id="c_kr"></canvas></div></div>
+    <div class="card"><h2 title="learned between rests, stored in flash">Capacity SOH (%) </h2><div class="plot"><canvas id="c_soh"></canvas></div></div>
+    <div class="card"><h2 title="error passive at 128, bus-off at 256">CAN error counters </h2><div class="plot"><canvas id="c_can"></canvas></div></div>
   </div></details>
 
-  <div class="card"><h2>Recent events <small>colour = severity</small></h2><div class="evwrap"><table class="evt">
+  <div class="card"><h2 title="colour = severity">Recent events </h2><div class="evwrap"><table class="evt">
     <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="events"></tbody></table></div></div>
   <div class="card">
-    <h2>Link quality <small>last 5 min</small></h2>
+    <h2 title="last 5 min">Link quality </h2>
     <div class="kpis">
       <div class="kpi"><b id="l_rtt">—</b><span>Upload RTT p50 / p95 (ms)</span></div>
       <div class="kpi"><b id="l_age">—</b><span>UART → server p50 / p95 (ms)</span></div>
@@ -549,7 +549,7 @@ const utc = s => Date.parse(String(s).replace(' ', 'T') + 'Z');      // sunucu z
 // Sensör kopukluğu, ölçüm hattı kaybı, watchdog bataryayı zorlamaz; ECU'nun görmesini engeller. Girişi geçersiz
 // kriter 0 ("stres yok") değil "bilinmiyor" gösterilir (docs/stress_criteria_review.md 3.4). Yalnız panel
 // çıkarımı, ECU telemetrisi değişmez:
-//  sıcaklık: t_meas DIAG_T_MIN/MAX (-30 / 85 °C) dışında (twin_emu kopuk NTC'yi -40 gönderir)
+//  sıcaklık: t_meas DIAG_T_MIN/MAX (-30 / 85 °C) dışında (twin_emu kopuk LM35'i -40 gönderir)
 //  akım: neden 32 (sensör) varken sıcaklık makul -> akım sensörü ya da ofset (ECU ikisini tek bitte topluyor)
 //  hat: I, V, T >= 1 s (10 satır) birebir aynı: ECU çerçeve gelmeyince tutulan değerle adım atar, ikizde
 //       gürültü var; geniş telemetri yoksa son BOOT'tan sonra CAN_TIMEOUT + SAFE
@@ -823,14 +823,13 @@ function crits(x) {
   const has = x.psi_s != null, s = x.$s;
   $('psi_note').textContent = !has ? 'Needs the ECU built with BMS_TELEMETRY=2 (stress fields).'
     : s.unk ? 'Some criteria cannot be assessed because their inputs are lost (hatched). Ψ is then a lower bound; the BMS limits power by its limp-home / safe-stop rules instead.'
-    : x.psi_dom ? `Dominant criterion: ${CRIT[x.psi_dom - 1][1]}. Thin marks show each criterion's cap. Only temperature, cooling and rise rate lower the power limit (Ψ_P ${f(x.psi_p, 2)}); ageing rate can slow charging; health and imbalance are for information.`
-                : 'No stress: all criteria are zero. Thin marks show each criterion\'s cap.';
+    : '';                                     // olağan durumda açıklama yok (baskın kriter kalın yazılı)
   for (const [i, [k]] of CRIT.entries()) {
     const c = s.crit[k], unk = c?.k === 'unk' || c?.k === 'wait';
     $('cb_' + k).style.width = unk ? '0%' : `${100 * Math.min(1, x[k] ?? 0)}%`;
     $('cb_' + k).parentElement.classList.toggle('hatch', !!c);
     $('cv_' + k).textContent = c?.k === 'unk' ? '?' : c?.k === 'wait' ? '…' : (c?.k === 'est' ? '≈ ' : '') + f(x[k], 2);
-    $('cw_' + k).textContent = c?.why ?? '';
+    $('cw_' + k).textContent = c?.k === 'wait' ? '' : c?.why ?? '';   // açılış beklemesi "…" ile yeter
     $('cr_' + k).classList.toggle('unk', unk);
     $('cr_' + k).classList.toggle('dom', !unk && x.psi_dom === i + 1);
   }
@@ -878,7 +877,7 @@ function spark(rows, fn) {                    // alan eğrisi, kutunun alt yarı
 // yarım daire göstergeler: [başlık, değer, min, max, birim, ondalık, bölgeler [üst sınır, renk], açıklama]
 const GAUGES = [
   ['Core temperature', x => x.temp, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'DERATE 45 · LIMP 55 · SAFE 60'],
-  ['Measured surface temp.', x => x.t_meas, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'NTC on the pack (twin)'],
+  ['Measured surface temp.', x => x.t_meas, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'LM35 sensor on the bench'],
   ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, 0, 100, '%', 0, [[100, 'axis']], 'I_allow / datasheet 1.5C'],
   ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, 0, 100, '%', 0, [[100, 'axis']], 'Ψ_P part limits power'],
 ];
@@ -895,7 +894,7 @@ $('gauges').innerHTML = GAUGES.map(([name, , lo, hi, unit, , zones, note], i) =>
   return `<div class="sg"><svg viewBox="0 0 200 112" aria-hidden="true">${z}<path class="tr2" d="${sgArc(0, 1)}"/><path class="vl" id="gv_${i}"/>` +
     `<text class="v" id="gt_${i}" x="100" y="92" text-anchor="middle">—</text><text class="u" x="100" y="108" text-anchor="middle">${unit}</text>` +
     `<text class="k" x="24" y="110" text-anchor="middle">${lo}</text><text class="k" x="176" y="110" text-anchor="middle">${hi}</text></svg>` +
-    `<b style="font-size:12.5px">${name}</b><span>${note}</span></div>`;
+    `<b style="font-size:12.5px" title="${note}">${name}</b></div>`;
 }).join('');
 function panels(x) {
   const x1 = buf[buf.length - 1].t_ms / 1000, rows = buf.filter(r => r.t_ms / 1000 >= x1 - win);
