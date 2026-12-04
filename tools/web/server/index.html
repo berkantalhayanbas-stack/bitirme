@@ -406,9 +406,9 @@
        güç sınırı = durum, CAN hata sayacı 128 = error passive); diğerleri nötr seri renginde -->
   <div class="wide stats" id="stats"></div>
   <div class="card wide"><h2>Gauges <small>coloured zones = BMS thresholds</small></h2><div class="gauges" id="gauges"></div></div>
-  <div class="card wide">
-    <h2>All live values <small id="kpi_t"></small></h2>
-    <div class="kpis">
+  <!-- tüm ham değerler: çoğu yukarıdaki kutularda, varsayılan kapalı -->
+  <details class="card wide more"><summary>All live values <small id="kpi_t"></small></summary>
+    <div class="kpis" style="padding:0 14px 12px">
       <div class="kpi"><b id="k_soc">—</b><span>SOC (%)</span></div>
       <div class="kpi"><b id="k_v">—</b><span>Pack voltage (V)</span></div>
       <div class="kpi"><b id="k_i">—</b><span>Current (A, + discharge)</span></div>
@@ -431,8 +431,8 @@
       <div class="kpi"><b id="k_rate">—</b><span>Ageing rate cycle / calendar (× ref.)</span></div>
       <div class="kpi"><b id="k_dmg">—</b><span>Accumulated damage (ref. full cycles)</span></div>
     </div>
-    <p class="note" id="wide_hint">Only the basic fields are arriving. Measured current, voltages and surface temperature need the ECU built with BMS_TELEMETRY=2.</p>
-  </div>
+  </details>
+  <p class="note wide" id="wide_hint" style="margin:0 4px">Only the basic fields are arriving. Measured current, voltages and surface temperature need the ECU built with BMS_TELEMETRY=2.</p>
 
   <div class="card wide">
     <h2>State timeline <small id="strip_info">hover for details</small></h2>
