@@ -116,6 +116,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path in ("/", "/index.html"):
             return self.out(open(os.path.join(HERE, "server", "index.html"), "rb").read(), ctype="text/html; charset=utf-8")
+        if u.path == "/demo.json":                  # kayıttan oynatma verisi (index.html?demo=1)
+            return self.out(open(os.path.join(HERE, "server", "demo.json"), "rb").read())
         if u.path != "/data.php":
             return self.out({"error": "not found"}, 404)
         q = parse_qs(u.query)

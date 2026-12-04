@@ -22,7 +22,8 @@ python tools/web/gateway.py COM9 --emu COM10
 - Gateway twin_emu'nun portunu da okur: her basışta Uno `B,<olay>,<1|0>` yazar → "BUTTON" olayı; gateway ECU'nun D satırlarındaki durumu izleyip beklenen moda geçiş süresini "REACTION" olayı olarak ekler (PC saati, 0,1 s çözünürlük; NORMAL servisinde önce ECU'nun yeniden başlaması beklenir; ECU zaten o moddaysa "already in ..."). ECU senaryoyu bilmez, CAN değişmez.
 - Panel: Overview'da "Button tests" kartı (`data.php?q=tests`).
 - COM10'u açmak Uno'yu sıfırlar (~2 s susar; ECU SAFE'e düşer, NORMAL butonuyla dönülür). Klavyeden `emu <komut>` Uno'ya gider (ör. `emu k 2`). `--emu` açıkken `demo_run.py` ve Arduino IDE (yükleme, Serial Monitor) COM10'u kullanamaz: önce gateway'i kapat.
-- `--emu-init "y 88"`: Uno açılınca gönderilecek twin_emu komutları (`;` ile ayrılır). Örnek: ikizi gerçek paketin tahmini SOH'una (%88, `C:itirmeerieal_pack_age.py`) ayarlamak; COM10 her açılışta Uno'yu sıfırladığı için `y` ayarı başka türlü kaybolur.
+- `--emu-init "y 88"`: Uno açılınca gönderilecek twin_emu komutları (`;` ile ayrılır). Örnek: ikizi gerçek paketin tahmini SOH'una (%88, `C:itirmeeri
+eal_pack_age.py`) ayarlamak; COM10 her açılışta Uno'yu sıfırladığı için `y` ayarı başka türlü kaybolur.
 
 ## PC: gateway
 ```
@@ -46,6 +47,8 @@ python tools/web/gateway.py COM9
 
 ## Panel
 - **Overview** (varsayılan): sürücü ekranı gibi az ve büyük. Durum sade dille ("Power limited — because the battery is warm"), şarj, güç ölçeri (açık şerit = BMS'in izin verdiği, koyu = kullanılan; sol şarj, sağ sürüş; ölçek veri sayfası nominali 87,3 / 40,7 A), çekirdek sıcaklığı 45 / 55 / 60 °C bölgeleriyle, hücre dengesi, son 1 dk güç eğrisi, son uyarılar, bağlantı özeti.
+- **Görünüm (2026-12-04):** koyu araç ekranı varsayılan (sağ üstte açık tema düğmesi, tarayıcıda saklanır). Overview: tam genişlik durum bandı (durum renginde, değişince parlar), üstten araç çizimi (farlar ECU çıkışının aynası: kısa far max(I_allow/I_nom, %25), uzun far oran ≥ %70; SAFE'te sönük; paket dolgusu = SOC), uyarı lambaları (kontaktör, farlar, şarj, sıcaklık, soğutma, sensör, hat), SOC / hız / güç yumuşak geçiş. Tablet yatay (1024-1280 px) tek ekrana sığar; dokunmatikte düğmeler büyür.
+- **Kayıttan oynatma:** `index.html?demo=1` (hostingde `https://hizlipdf.net/bitirmeprj/?demo=1`). Donanım gerekmez: `demo.json` tezgâh kayıtlarından kesilmiş 5 sahne (sürüş; sıcaklık sensörü kopuk → LIMP; ölçüm hattı → SAFE; watchdog; aşırı ısınma → termal olay), 9,5 dk, başa sarar; sahne seçimi, 1× / 4× / 16×, duraklat. data.php yanıtları tarayıcıda taklit edilir, panelin geri kalanı canlı moddan farksızdır. Üretim: `python tools/web/make_demo.py` (sahneler betiğin başında; `--list <damga>` bir kaydın oturumlarını ve basışlarını listeler; kaynak `build/web/log_*`, `link_*`, `emu_*`). Buton tepkileri kayıtta süresiz gösterilir (satır zamanı yığından aradeğerlenir, ±0,5 s).
 - **Engineering**: ham değerler, durum şeridi, akım / sıcaklık / gerilim / SOC grafikleri (1 / 5 dk), CSV, bağlantı ayrıntısı, senaryo merkezi.
 
 ## Sunucu (paylaşımlı hosting, PHP + SQLite)
@@ -58,7 +61,7 @@ Veritabanı kurulumu gerekmez. PHP ilk istekte SQLite dosyasını kendisi oluşt
 
 ## Yerel deneme (hosting olmadan, sunum yedeği)
 ```
-python tools/web/mock_server.py            # http://127.0.0.1:8080/ , anahtar "test", build/web/mock.sqlite
+python tools/web/mock_server.py            # http://127.0.0.1:8080/ (?demo=1 kayıttan oynatma), anahtar "test", build/web/mock.sqlite
 set BMS_URL=http://127.0.0.1:8080/api.php
 set BMS_API_KEY=test
 python tools/web/gateway.py COM9

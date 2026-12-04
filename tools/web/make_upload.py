@@ -4,7 +4,7 @@
 
 - Anahtar tools/web/api_key.txt'ten okunur; yoksa üretilir (git dışı).
 - server/config.php, config.sample.php'den bu anahtarla yazılır (git dışı).
-- Zip: .htaccess, api.php, data.php, index.html, schema.sql, config.php (kök düzeyde;
+- Zip: .htaccess, api.php, data.php, index.html, demo.json (index.html?demo=1 kaydı, make_demo.py), schema.sql, config.php (kök düzeyde;
   cPanel'de public_html/bitirmeprj/ içinde Extract edilir).
 Anahtar hiçbir çıktıya yazdırılmaz.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent
 SRV = WEB / "server"
 OUT = WEB.parents[1] / "build" / "web" / "bitirmeprj_upload.zip"
-FILES = [".htaccess", "api.php", "data.php", "index.html", "schema.sql", "config.php"]
+FILES = [".htaccess", "api.php", "data.php", "index.html", "demo.json", "schema.sql", "config.php"]
 
 
 def main():

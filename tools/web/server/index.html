@@ -5,27 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EV BMS Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>try { if (localStorage.getItem('bms_theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
 <style>
-  /* renkler: dataviz paleti (tools/thesis_style.py ile aynı sıra), durum renkleri yalnız durum için */
+  /* renkler: koyu araç ekranı varsayılan (sağ üstte açık tema); dataviz paleti (tools/thesis_style.py ile aynı sıra),
+     durum renkleri NORMAL/DERATE/LIMP/SAFE = yeşil/sarı/turuncu/kırmızı yalnız durum için; --acc vurgu (seçim, ibre) */
   :root {
-    --page:#f9f9f7; --card:#fcfcfb; --fg:#0b0b0b; --fg2:#52514e; --mut:#898781; --grid:#e1e0d9; --axis:#c3c2b7;
-    --ring:rgba(11,11,11,.10); --hover:#f0efec;
-    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300;
-    --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b; --none:#c3c2b7;
+    color-scheme:dark;
+    --page:#0b0d10; --card:#15181d; --card2:#1b1f26; --fg:#e8ecf1; --fg2:#a9b1bc; --mut:#7c8592; --grid:#262b33; --axis:#3a404a;
+    --ring:rgba(255,255,255,.08); --hover:#1e232a; --acc:#2fd3ff; --glass:rgba(21,24,29,.72);
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d5668f; --s6:#1f9a1f;
+    --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b; --none:#3a404a;
+    --shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 8px 28px rgba(0,0,0,.35);
   }
-  @media (prefers-color-scheme: dark) {
-    :root:where(:not([data-theme="light"])) {
-      color-scheme:dark;
-      --page:#0d0d0d; --card:#1a1a19; --fg:#f0efec; --fg2:#c3c2b7; --grid:#2c2c2a; --axis:#383835;
-      --ring:rgba(255,255,255,.10); --hover:#242423;
-      --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d5668f; --s6:#1f9a1f; --none:#383835;
-    }
+  :root[data-theme="light"] {
+    color-scheme:light;
+    --page:#f4f5f2; --card:#fcfcfb; --card2:#f0f1ed; --fg:#0b0b0b; --fg2:#52514e; --mut:#898781; --grid:#e1e0d9; --axis:#c3c2b7;
+    --ring:rgba(11,11,11,.10); --hover:#f0efec; --acc:#0a7fb0; --glass:rgba(252,252,251,.8);
+    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --none:#c3c2b7;
+    --shadow:0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.05);
   }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }   /* #ov { display:grid } gizli sekmeyi açık bırakıyordu */
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--fg); }
-  header { padding:14px 16px 10px; display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; }
-  h1 { font-size:18px; margin:0; font-weight:650; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--fg);
+         -webkit-tap-highlight-color:transparent; }
+  header { position:sticky; top:0; z-index:5; padding:10px 16px; display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap;
+           background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--ring); }
+  h1 { font-size:16px; margin:0; font-weight:650; letter-spacing:.02em; display:flex; align-items:center; gap:8px; }
+  h1 svg { width:22px; height:22px; color:var(--acc); }
   .badge { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:6px; font-weight:700; font-size:14px;
            background:var(--none); color:#fff; }
   .badge.s1 { background:var(--good); } .badge.s2 { background:var(--warning); color:#0b0b0b; }
@@ -35,11 +41,16 @@
   #fresh.stale { color:var(--critical); font-weight:600; }
   .spacer { flex:1; }
   .ctrl { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--fg2); }
-  .seg button, .btn { font:inherit; font-size:12px; padding:4px 10px; border:1px solid var(--ring); background:var(--card);
-           color:var(--fg); border-radius:6px; cursor:pointer; }
-  .seg button[aria-pressed="true"] { background:var(--fg); color:var(--card); }
+  .seg { display:inline-flex; background:var(--card2); border:1px solid var(--ring); border-radius:8px; padding:2px; }
+  .seg button { font:inherit; font-size:12px; padding:4px 10px; border:0; background:none; color:var(--fg2); border-radius:6px; cursor:pointer; }
+  .seg button[aria-pressed="true"] { background:var(--acc); color:#06222b; font-weight:650; }
+  .btn { font:inherit; font-size:12px; padding:5px 11px; border:1px solid var(--ring); background:var(--card2);
+         color:var(--fg); border-radius:8px; cursor:pointer; transition:background .15s, transform .08s; }
+  .btn:hover { background:var(--hover); } .btn:active, .seg button:active, .tabs button:active { transform:scale(.96); }
+  select.btn { padding-right:8px; max-width:min(70vw,300px); }
+  #theme { width:34px; padding:5px 0; font-size:15px; line-height:1; }
   .grid { display:grid; gap:12px; padding:0 16px 16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); }
-  .card { background:var(--card); border:1px solid var(--ring); border-radius:10px; padding:14px; min-width:0; }
+  .card { background:var(--card); border:1px solid var(--ring); border-radius:12px; padding:14px; min-width:0; box-shadow:var(--shadow); }
   .wide { grid-column:1/-1; }
   h2 { font-size:13px; margin:0 0 10px; color:var(--fg2); font-weight:600; }
   h2 small { font-weight:400; color:var(--mut); }
@@ -64,74 +75,109 @@
   ul.ev time { color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap; }
   .dot { width:8px; height:8px; border-radius:50%; flex:none; margin-top:5px; background:var(--axis); }
 
-  /* ---- sekmeler */
-  .tabs { display:flex; background:var(--grid); border-radius:8px; padding:3px; }
-  .tabs button { font:inherit; font-size:13px; border:0; background:none; color:var(--fg2); padding:5px 14px; border-radius:6px; cursor:pointer; }
-  .tabs button[aria-selected="true"] { background:var(--card); color:var(--fg); box-shadow:0 0 0 1px var(--ring); }
+  /* ---- sekmeler, kayıttan oynatma çubuğu */
+  .tabs { display:flex; background:var(--card2); border:1px solid var(--ring); border-radius:10px; padding:3px; }
+  .tabs button { font:inherit; font-size:13px; border:0; background:none; color:var(--fg2); padding:6px 14px; border-radius:7px; cursor:pointer; }
+  .tabs button[aria-selected="true"] { background:var(--card); color:var(--fg); box-shadow:0 0 0 1px var(--ring), 0 2px 8px rgba(0,0,0,.2); }
   .live { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--axis); margin-right:6px; vertical-align:0; }
-  #fresh.on .live { background:var(--good); }
+  #fresh.on .live { background:var(--good); box-shadow:0 0 0 0 var(--good); animation:livep 2s infinite; }
+  #fresh.demo .live { background:var(--acc); }
   #fresh.stale .live { background:var(--critical); }
-  .toolbar { display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:0 16px 12px; }
+  @keyframes livep { 0% { box-shadow:0 0 0 0 color-mix(in srgb, var(--good) 60%, transparent); } 70%, 100% { box-shadow:0 0 0 7px transparent; } }
+  :root[data-theme="light"] .seg button[aria-pressed="true"], :root[data-theme="light"] .demobar .tag { color:#fff; }
+  .demobar { display:flex; align-items:center; gap:6px 8px; flex-wrap:wrap; font-size:12px; color:var(--fg2); }
+  .demobar .tag { font-weight:750; letter-spacing:.12em; font-size:11px; color:#06222b; background:var(--acc); padding:3px 8px; border-radius:6px; }
+  .toolbar { display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:12px 16px; }
   .muted { color:var(--mut); font-weight:400; }
+  @media (pointer:coarse) {                 /* tablet: parmakla dokunulacak boyut */
+    .tabs button, .seg button, .btn { min-height:40px; padding-left:14px; padding-right:14px; font-size:14px; }
+  }
 
-  /* ---- Overview: araç gösterge ekranı (sol batarya, orta hız, sağ güç; altta dört kart) */
-  .cluster { display:grid; grid-template-columns:1fr 1.15fr 1fr; gap:10px; align-items:center; padding:18px 18px 14px;
-             background:var(--card); border:1px solid var(--ring); border-radius:16px; }
+  /* ---- Overview: araç gösterge ekranı */
+  #ov { max-width:1280px; margin:0 auto; padding:14px 16px 28px; display:grid; gap:14px; }
+  /* durum bandı: tam genişlik, durum renginde; değişince kısa parlama */
+  .band { position:relative; display:flex; gap:14px; align-items:center; padding:14px 18px; border-radius:14px; overflow:hidden;
+          background:var(--card); border:1px solid var(--ring); box-shadow:var(--shadow); --sc:var(--none); }
+  .band::before { content:""; position:absolute; inset:0; background:linear-gradient(90deg, color-mix(in srgb, var(--sc) 30%, transparent), transparent 70%);
+                  pointer-events:none; }
+  .band::after { content:""; position:absolute; left:0; top:0; bottom:0; width:6px; background:var(--sc); }
+  .band > * { position:relative; }
+  .band b { display:block; font-size:22px; font-weight:700; letter-spacing:.01em; }
+  .band span#b_text { display:block; font-size:14px; color:var(--fg2); margin-top:3px; }
+  .band .ico { width:42px; height:42px; flex:none; border-radius:50%; display:grid; place-items:center; font-weight:800;
+               font-size:20px; color:#fff; background:var(--sc); box-shadow:0 0 18px color-mix(in srgb, var(--sc) 55%, transparent); }
+  .band.s1 { --sc:var(--good); } .band.s2 { --sc:var(--warning); } .band.s3 { --sc:var(--serious); } .band.s4 { --sc:var(--critical); }
+  .band.s2 .ico { color:#0b0b0b; }
+  .band.pulse { animation:pulse 1.4s ease-out; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 color-mix(in srgb, var(--sc) 70%, transparent), var(--shadow); }
+                     100% { box-shadow:0 0 0 18px transparent, var(--shadow); } }
+  .band.alarm .ico { animation:blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility:hidden; } }
+
+  .cluster { position:relative; display:grid; grid-template-columns:1fr 1.25fr 1fr; gap:10px; align-items:center; padding:20px 18px 16px;
+             border-radius:20px; border:1px solid var(--ring); box-shadow:var(--shadow);
+             background:radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--acc) 7%, var(--card)) 0%, var(--card) 55%, var(--card2) 100%); }
   @media (max-width:760px) { .cluster { grid-template-columns:1fr 1fr; } .cluster .mid { grid-column:1/-1; order:-1; } }
-  .gauge { position:relative; width:100%; max-width:250px; margin:0 auto; aspect-ratio:1; }
-  .gauge svg { width:100%; height:100%; display:block; }
+  .gauge { position:relative; width:100%; max-width:260px; margin:0 auto; aspect-ratio:1; }
+  .gauge svg { width:100%; height:100%; display:block; overflow:visible; }
   .gauge .trk { fill:none; stroke:var(--grid); stroke-width:14; stroke-linecap:round; }
-  .gauge .val { fill:none; stroke:var(--s1); stroke-width:14; stroke-linecap:round; transition:d .5s; }
-  .gauge .val.chg { stroke:var(--s3); }
+  .gauge .val { fill:none; stroke:var(--acc); stroke-width:14; stroke-linecap:round; filter:drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 55%, transparent)); }
+  .gauge .val.chg { stroke:var(--s3); filter:drop-shadow(0 0 6px color-mix(in srgb, var(--s3) 55%, transparent)); }
+  .gauge .val.low { stroke:var(--warning); }
   .gauge .lim { stroke:var(--fg); stroke-width:3; stroke-linecap:round; }
   .gauge .zero { stroke:var(--fg2); stroke-width:2; }
+  .gauge .tk { stroke:var(--axis); stroke-width:1.5; }
   .gin { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
-  .gbig { font-size:clamp(30px,5.2vw,50px); font-weight:650; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+  .gbig { font-size:clamp(30px,5vw,52px); font-weight:650; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
   .gbig small { font-size:15px; font-weight:500; color:var(--fg2); margin-left:3px; letter-spacing:0; }
-  .glab { font-size:12px; color:var(--fg2); margin-top:2px; letter-spacing:.06em; text-transform:uppercase; }
+  .glab { font-size:11.5px; color:var(--fg2); margin-bottom:4px; letter-spacing:.12em; text-transform:uppercase; }
   .gsub { font-size:13px; color:var(--fg2); margin-top:8px; font-variant-numeric:tabular-nums; }
-  .mid { text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; }
-  .ready { font-size:12px; font-weight:700; letter-spacing:.14em; padding:4px 12px; border-radius:999px; border:1.5px solid var(--none);
-           color:var(--fg2); }
-  .ready.s1 { border-color:var(--good); color:var(--good); } .ready.s2 { border-color:var(--warning); color:var(--fg); }
+  .mid { text-align:center; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
+  .ready { font-size:12px; font-weight:750; letter-spacing:.16em; padding:4px 12px; border-radius:999px; border:1.5px solid var(--none);
+           color:var(--fg2); transition:color .3s, border-color .3s; }
+  .ready.s1 { border-color:var(--good); color:var(--good); } .ready.s2 { border-color:var(--warning); color:var(--warning); }
   .ready.s3 { border-color:var(--serious); color:var(--serious); } .ready.s4 { border-color:var(--critical); color:var(--critical); }
-  .speed { font-size:clamp(64px,11vw,112px); font-weight:600; line-height:.95; font-variant-numeric:tabular-nums; letter-spacing:-2px; }
-  .speed small { display:block; font-size:15px; font-weight:500; color:var(--fg2); letter-spacing:.02em; margin-top:4px; }
-  .mid .cap { margin:2px 0 0; }
-  /* ---- Overview: büyük, az, okunur */
-  #ov { max-width:1100px; margin:0 auto; padding:0 16px 24px; display:grid; gap:14px; }
-  .banner { display:flex; gap:14px; align-items:center; padding:16px 18px; border-radius:12px; background:var(--card);
-            border:1px solid var(--ring); border-left:6px solid var(--none); }
-  .banner b { display:block; font-size:20px; font-weight:650; }
-  .banner span#b_text { display:block; font-size:14px; color:var(--fg2); margin-top:2px; }
-  .banner .ico { width:36px; height:36px; flex:none; border-radius:50%; display:grid; place-items:center; font-weight:800;
-                 font-size:18px; color:#fff; background:var(--none); }
-  .banner.s1 { border-left-color:var(--good); }     .banner.s1 .ico { background:var(--good); }
-  .banner.s2 { border-left-color:var(--warning); }  .banner.s2 .ico { background:var(--warning); color:#0b0b0b; }
-  .banner.s3 { border-left-color:var(--serious); }  .banner.s3 .ico { background:var(--serious); }
-  .banner.s4 { border-left-color:var(--critical); } .banner.s4 .ico { background:var(--critical); }
+  .speed { font-size:clamp(52px,7vw,92px); font-weight:600; line-height:.95; font-variant-numeric:tabular-nums; letter-spacing:-2px; }
+  .speed small { display:block; font-size:14px; font-weight:500; color:var(--fg2); letter-spacing:.06em; margin-top:2px; }
+  /* üstten araç: farlar ECU çıkışını izler (kısa far parlaklığı, uzun far), kontaktör simgesi, paket SOC dolgusu */
+  .car { height:clamp(170px,32vh,290px); width:auto; max-width:100%; display:block; margin:4px auto 0; overflow:visible; }
+  .car .body { fill:var(--card2); stroke:var(--axis); stroke-width:1.5; }
+  .car .glass { fill:color-mix(in srgb, var(--acc) 10%, var(--page)); stroke:var(--axis); stroke-width:1; }
+  .car .wheel { fill:var(--page); stroke:var(--axis); stroke-width:1.2; }
+  .car .pack { fill:var(--page); stroke:var(--axis); stroke-width:1; }
+  .car .packfill { fill:color-mix(in srgb, var(--acc) 55%, transparent); transition:height .6s, y .6s; }
+  .car .cells line { stroke:var(--card2); stroke-width:1.2; }
+  .car .lamp { fill:var(--axis); transition:fill .4s; }
+  .car .lamp.on { fill:#ffe9a8; filter:drop-shadow(0 0 4px #ffd75e); }
+  .car .beam { transition:opacity .5s; }
+  .car .kk { fill:none; stroke:var(--critical); stroke-width:2.2; stroke-linecap:round; transition:transform .35s, stroke .35s; transform-origin:94px 214px; }
+  .car .kk.closed { stroke:var(--good); transform:rotate(0deg); } .car .kk.open { transform:rotate(-32deg); }
+  .car .kdot { fill:var(--fg2); }
+  .car text { fill:var(--mut); font-size:8px; letter-spacing:.08em; font-family:inherit; }
+  /* uyarı lambaları (araç göstergesindeki "telltale"lar) */
+  .tells { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:6px; }
+  .tell { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:4px 9px; border-radius:999px;
+          color:var(--mut); border:1px solid var(--ring); background:var(--card2); transition:color .3s, background .3s, border-color .3s; }
+  .tell svg { width:15px; height:15px; }
+  .tell.t-ok { color:var(--good); border-color:color-mix(in srgb, var(--good) 45%, transparent); }
+  .tell.t-info { color:var(--acc); border-color:color-mix(in srgb, var(--acc) 45%, transparent); }
+  .tell.t-warn { color:#0b0b0b; background:var(--warning); border-color:var(--warning); }
+  .tell.t-bad { color:#fff; background:var(--critical); border-color:var(--critical); }
+  .tell.t-off { opacity:.55; }
+
   .ovgrid { display:grid; gap:14px; grid-template-columns:repeat(4,minmax(0,1fr)); }
-  @media (max-width:920px) { .ovgrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:1100px) { .ovgrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media (max-width:520px) { .ovgrid { grid-template-columns:1fr; } .big { font-size:38px; } }
   .ovgrid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
   @media (max-width:720px) { .ovgrid.two { grid-template-columns:1fr; } }
-  .tile { background:var(--card); border:1px solid var(--ring); border-radius:12px; padding:16px 18px; min-width:0; }
-  .tile h3 { margin:0 0 6px; font-size:13px; font-weight:600; color:var(--fg2); }
+  .tile { background:var(--card); border:1px solid var(--ring); border-radius:14px; padding:16px 18px; min-width:0; box-shadow:var(--shadow); }
+  .tile h3 { margin:0 0 6px; font-size:11.5px; font-weight:650; color:var(--fg2); letter-spacing:.1em; text-transform:uppercase; }
   .big { font-size:44px; font-weight:650; line-height:1.1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
   .big small { font-size:16px; font-weight:500; color:var(--fg2); margin-left:4px; letter-spacing:0; }
   .cap { margin:8px 0 0; font-size:13px; color:var(--fg2); }
+  .cap b { color:var(--fg); font-weight:600; }
   .batt { height:14px; border-radius:7px; background:var(--grid); margin-top:12px; overflow:hidden; }
-  .batt div { height:100%; width:0; background:var(--s1); border-radius:7px; transition:width .6s; }
-  /* güç ölçeri: sol şarj, sağ sürüş; açık şerit = BMS'in izin verdiği, koyu = kullanılan */
-  .meter { display:flex; height:14px; margin-top:12px; gap:2px; }
-  .meter .side { position:relative; background:var(--grid); overflow:hidden; }
-  .meter .chg { flex:0 0 32%; border-radius:7px 0 0 7px; } .meter .dis { flex:1; border-radius:0 7px 7px 0; }
-  .meter .av, .meter .use { position:absolute; top:0; bottom:0; transition:width .4s; }
-  .meter .chg .av, .meter .chg .use { right:0; } .meter .dis .av, .meter .dis .use { left:0; }
-  .meter .av { background:color-mix(in srgb, var(--s1) 35%, transparent); }
-  .meter .use { background:var(--s1); }
-  .mscale { position:relative; display:flex; justify-content:space-between; font-size:11px; color:var(--mut); margin-top:4px; }
-  .mscale span:nth-child(2) { position:absolute; left:32%; transform:translateX(-50%); }
+  .batt div { height:100%; width:0; background:var(--acc); border-radius:7px; transition:width .6s; }
   /* sıcaklık ölçeği 0-65 °C; bölgeler eşiklerde (45 / 55 / 60) */
   .tscale { position:relative; height:14px; margin-top:12px; border-radius:7px; background:linear-gradient(90deg,
             var(--grid) 0 69.2%, color-mix(in srgb, var(--warning) 55%, var(--grid)) 69.2% 84.6%,
@@ -141,7 +187,7 @@
   .tticks { position:relative; height:14px; font-size:11px; color:var(--mut); margin-top:4px; }
   .tticks span { position:absolute; transform:translateX(-50%); }
   ul.alerts { list-style:none; margin:0; padding:0; font-size:14px; }
-  ul.alerts li { display:flex; gap:10px; padding:7px 0; border-bottom:1px solid var(--grid); }
+  ul.alerts li { display:flex; gap:10px; padding:7px 0; border-bottom:1px solid var(--grid); animation:slidein .35s ease-out; }
   ul.alerts li:last-child { border-bottom:0; }
   ul.alerts time { color:var(--mut); font-variant-numeric:tabular-nums; flex:none; width:64px; }
   .conn { margin:0; font-size:14px; line-height:1.7; color:var(--fg2); }
@@ -152,8 +198,6 @@
   .wait::before { content:"…"; color:var(--mut); } .wait { color:var(--fg2); }
   .conn b { color:var(--fg); font-weight:600; }
   /* ---- stres indeksi Ψ: alt indeks çubukları (0-1 ortak ölçek, ince çizgi = kriterin tavanı) */
-  .stress { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 20px; align-items:center; }
-  @media (max-width:620px) { .stress { grid-template-columns:1fr; } }
   .psibar { height:14px; border-radius:7px; background:var(--grid); margin-top:12px; overflow:hidden; }
   .psibar div { height:100%; width:0; background:var(--fg2); border-radius:7px; transition:width .6s; }
   .crit { display:grid; grid-template-columns:minmax(120px,170px) minmax(0,1fr) 44px; gap:8px; align-items:center; font-size:12.5px;
@@ -173,30 +217,64 @@
   .sees > b { font-weight:600; color:var(--fg2); flex-basis:100%; font-size:12px; }
   .sees .miss { color:var(--fg); font-weight:600; }
   .sees small { color:var(--mut); font-weight:400; }
+
+  /* ---- açılış: paneller sırayla kayarak gelir */
+  @keyframes slidein { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+  /* yalnız açılışta (body.boot ~1 s): sonradan eklenen sınıf (bant parlaması) animasyonu yeniden başlatmasın */
+  .boot #ov > *, .boot .grid > .card { animation:slidein .5s ease-out both; }
+  .boot #ov > :nth-child(2) { animation-delay:.06s; } .boot #ov > :nth-child(3) { animation-delay:.12s; }
+  .boot #ov > :nth-child(4) { animation-delay:.18s; } .boot #ov > :nth-child(n+5) { animation-delay:.24s; }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
-<body>
+<body class="boot">
 <header>
-  <h1>Battery</h1>
+  <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M7 10l-2 2h4l-2 2"/></svg>EV Battery</h1>
   <span id="fresh"><i class="live"></i>connecting…</span>
+  <span class="demobar" id="demobar" hidden>
+    <span class="tag">REPLAY</span><span id="demo_src"></span>
+    <select class="btn" id="demo_scene" aria-label="Scene"></select>
+    <span class="seg" id="demo_speed"><button data-x="1">1×</button><button data-x="4">4×</button><button data-x="16">16×</button></span>
+    <button class="btn" id="demo_pause">Pause</button>
+  </span>
   <span class="spacer"></span>
   <nav class="tabs" id="tabs">
     <button data-v="ov" aria-selected="true">Overview</button><button data-v="eng" aria-selected="false">Technical details</button>
   </nav>
+  <button class="btn" id="theme" title="Switch between the dark car display and a light theme" aria-label="Switch theme"></button>
 </header>
 
 <!-- sürücü görünümü: araç gösterge ekranı gibi az ve büyük; bütün grafikler Technical details sekmesinde -->
 <main id="ov">
+  <div class="band" id="banner"><span class="ico" id="b_ico">·</span><div><b id="b_title">Waiting for data</b><span id="b_text"></span></div></div>
   <section class="cluster" aria-label="Driver display">
     <div class="gauge" title="Battery charge and estimated range">
-      <svg viewBox="0 0 200 200" aria-hidden="true"><path class="trk" id="g_soc_trk"/><path class="val" id="g_soc"/></svg>
+      <svg viewBox="0 0 200 200" aria-hidden="true"><path class="trk" id="g_soc_trk"/><g id="g_soc_tk"></g><path class="val" id="g_soc"/></svg>
       <div class="gin"><span class="glab">Battery</span><span class="gbig"><span id="o_soc">—</span><small>%</small></span>
         <span class="gsub" id="o_range">— km</span></div>
     </div>
     <div class="mid">
       <span class="ready" id="o_ready">—</span>
       <div class="speed"><span id="o_spd">—</span><small>km/h</small></div>
-      <p class="cap" id="o_soc_cap">&nbsp;</p>
+      <!-- üstten araç: farlar ECU çıkışını izler (app_ecu.c apply_outputs), paket dolgusu = SOC -->
+      <svg class="car" viewBox="0 -44 188 296" aria-hidden="true">
+        <defs><linearGradient id="beamg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".55"/>
+          <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></linearGradient></defs>
+        <path class="beam" id="c_hi" d="M60 62 L18 -44 L92 -44 L86 62 Z M102 62 L96 -44 L170 -44 L128 62 Z" fill="url(#beamg)" opacity="0"/>
+        <path class="beam" id="c_lo" d="M60 62 L36 4 L84 4 L80 62 Z M108 62 L104 4 L152 4 L128 62 Z" fill="url(#beamg)" opacity="0"/>
+        <rect class="wheel" x="47" y="80" width="10" height="32" rx="4"/><rect class="wheel" x="131" y="80" width="10" height="32" rx="4"/>
+        <rect class="wheel" x="47" y="194" width="10" height="32" rx="4"/><rect class="wheel" x="131" y="194" width="10" height="32" rx="4"/>
+        <rect class="body" x="55" y="58" width="78" height="190" rx="30"/>
+        <rect class="lamp" id="c_l1" x="62" y="61" width="18" height="6" rx="3"/><rect class="lamp" id="c_l2" x="108" y="61" width="18" height="6" rx="3"/>
+        <path class="glass" d="M64 124 Q94 114 124 124 L118 100 Q94 93 70 100 Z"/>
+        <path class="glass" d="M68 216 Q94 211 120 216 L116 232 Q94 236 72 232 Z"/>
+        <rect class="pack" x="68" y="132" width="52" height="76" rx="5"/>
+        <rect class="packfill" id="c_pack" x="68" y="208" width="52" height="0" rx="5"/>
+        <g class="cells"><line x1="68" x2="120" y1="136.0" y2="136.0"/><line x1="68" x2="120" y1="140.0" y2="140.0"/><line x1="68" x2="120" y1="144.0" y2="144.0"/><line x1="68" x2="120" y1="148.0" y2="148.0"/><line x1="68" x2="120" y1="152.0" y2="152.0"/><line x1="68" x2="120" y1="156.0" y2="156.0"/><line x1="68" x2="120" y1="160.0" y2="160.0"/><line x1="68" x2="120" y1="164.0" y2="164.0"/><line x1="68" x2="120" y1="168.0" y2="168.0"/><line x1="68" x2="120" y1="172.0" y2="172.0"/><line x1="68" x2="120" y1="176.0" y2="176.0"/><line x1="68" x2="120" y1="180.0" y2="180.0"/><line x1="68" x2="120" y1="184.0" y2="184.0"/><line x1="68" x2="120" y1="188.0" y2="188.0"/><line x1="68" x2="120" y1="192.0" y2="192.0"/><line x1="68" x2="120" y1="196.0" y2="196.0"/><line x1="68" x2="120" y1="200.0" y2="200.0"/><line x1="68" x2="120" y1="204.0" y2="204.0"/></g>
+        <text x="94" y="127.5" text-anchor="middle">19S12P</text>
+      </svg>
+      <div class="tells" id="tells"></div>
+      <p class="cap" id="o_soc_cap" style="margin:6px 0 0;font-size:12px">&nbsp;</p>
     </div>
     <div class="gauge" title="Battery power: drive to the right, charge / regeneration to the left; thick marks = limits set by the BMS">
       <svg viewBox="0 0 200 200" aria-hidden="true"><path class="trk" id="g_pw_trk"/><path class="val" id="g_pw"/>
@@ -205,7 +283,6 @@
         <span class="gsub" id="o_pw_cap">&nbsp;</span></div>
     </div>
   </section>
-  <div class="banner" id="banner"><span class="ico" id="b_ico">·</span><div><b id="b_title">Waiting for data</b><span id="b_text"></span></div></div>
   <div class="ovgrid">
     <section class="tile">
       <h3>Battery temperature</h3>
@@ -372,11 +449,16 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const C = Object.fromEntries(['fg', 'fg2', 'mut', 'grid', 'axis', 'card', 's1', 's2', 's3', 's4', 's5', 's6',
                               'good', 'warning', 'serious', 'critical', 'none'].map(k => [k, css('--' + k)]));
 const ST_COL = [C.none, C.good, C.warning, C.serious, C.critical];
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());   // tema değişti: renkleri yeniden oku
 
 // cihazdan gelen metin (olay ayrıntısı, senaryo adı) HTML olarak yorumlanmasın
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
+// tema: koyu araç ekranı varsayılan; değişince sayfa yeniden yüklenir (grafik renkleri açılışta okunur)
+$('theme').textContent = document.documentElement.dataset.theme === 'light' ? '☾' : '☀';
+$('theme').addEventListener('click', () => {
+  try { localStorage.setItem('bms_theme', document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); } catch (e) {}
+  location.reload();
+});
 const num = v => v == null ? null : +v;
 const f = (v, d = 1) => v == null ? '—' : Number(v).toFixed(d);
 // direnç tabanlı SOH: Kirkaldy 40 hücre k_R = 1 + 1,31 (1 - SOH) -> SOH = 1 - (k_R - 1) / 1,31 (C:\bitirme\veri\age_resistance.py).
@@ -529,6 +611,66 @@ function strip(cv, rows, x0, x1) {
 }
 $('st_legend').innerHTML = [1, 2, 3, 4].map(s => `<span><i style="background:${ST_COL[s]}"></i>${STATES[s]}</span>`).join('');
 
+// ---------------------------------------------------------------- kayıttan oynatma (?demo=1)
+// demo.json (tools/web/make_demo.py): tezgâh kaydından sahneler. data.php yanıtları tarayıcıda taklit edilir,
+// panelin geri kalanı canlı moddan farksız çalışır. 10 satır = 1 s kayıt; hız 1x / 4x / 16x.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const demo = { d: null, cur: 0, speed: 1, pause: false, scene: -1, reset: false };
+const sceneAt = i => { let k = 0; demo.d.scenes.forEach((s, n) => { if (s.row <= i) k = n; }); return k; };
+const utcStr = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+async function getJ(url) {
+  if (!DEMO) return (await fetch(url)).json();
+  if (!demo.d) demo.d = await (await fetch('demo.json')).json();
+  return demoApi(new URLSearchParams(url.split('?')[1]));
+}
+function demoTick() {                        // 100 ms'de bir: imleç hız kadar satır ilerler, sonda başa sarar
+  if (!demo.d || demo.pause) return;
+  demo.cur += demo.speed;
+  if (demo.cur >= demo.d.rows.length) { demo.cur = 0; demo.reset = true; }
+  const k = sceneAt(Math.floor(demo.cur));
+  if (k !== demo.scene) { demo.scene = k; demo.reset = true; demoUi(); }
+}
+function demoJump(k) { demo.cur = demo.d.scenes[k].row; demo.scene = k; demo.reset = true; demoUi(); live(); tests(); }
+function demoApi(q) {
+  const D = demo.d, cur = Math.floor(demo.cur), now = Date.now(), s0 = D.scenes[sceneAt(cur)].row;
+  const at = i => utcStr(now - (cur - i) * 100 / demo.speed);
+  const row = i => { const o = { id: i + 1, run_id: 0, rx_at: at(i) }; D.cols.forEach((c, k) => o[c] = D.rows[i][k]); return o; };
+  const ev = (L, n, from) => L.filter(e => e[0] <= cur && e[0] >= from).slice(-n).reverse();
+  switch (q.get('q')) {
+    case 'live': {
+      const reset = demo.reset; demo.reset = false;
+      const since = reset ? 0 : +(q.get('since') ?? 0);
+      const a = since ? since : Math.max(s0, cur - MAXBUF + 1), b = Math.min(cur, a + 600);
+      const rows = []; for (let i = a; i <= b; i++) rows.push(row(i));
+      return { reset, rows, events: ev(D.events, 20, s0).map(e => ({ id: e[0], run_id: 0, t_ms: e[1], code: e[2], detail: e[3], rx_at: at(e[0]) })) };
+    }
+    case 'tests': return ev(D.tests, 16, 0).map(e => ({ id: e[0], t_ms: 0, code: e[1], detail: e[2], rx_at: at(e[0]) }));
+    case 'link': return Object.assign({ minutes: 5 }, D.link);
+    case 'linkhist': return { now_ms: now, rows: D.rtt.filter(r => r[0] <= cur && r[0] > cur - 3000)
+                                                   .map(r => ({ srv_ms: now - (cur - r[0]) * 100 / demo.speed, prev_rtt_ms: r[1] })) };
+    case 'runs': return [];
+    default: return { rows: [], events: [] };
+  }
+}
+function demoUi() {
+  if (!demo.d) return;
+  const sc = demo.d.scenes[demo.scene] ?? demo.d.scenes[0];
+  $('demo_scene').value = String(demo.scene);
+  $('demo_src').textContent = `Bench recording, ${sc.date}`;
+  $('demo_speed').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.x === demo.speed));
+  $('demo_pause').textContent = demo.pause ? 'Play' : 'Pause';
+}
+async function demoInit() {
+  $('demobar').hidden = false;
+  demo.d = demo.d ?? await (await fetch('demo.json')).json();
+  $('demo_scene').innerHTML = demo.d.scenes.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
+  demo.scene = 0; demoUi();
+  $('demo_scene').addEventListener('change', ev => demoJump(+ev.target.value));
+  $('demo_speed').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { demo.speed = +b.dataset.x; demoUi(); } });
+  $('demo_pause').addEventListener('click', () => { demo.pause = !demo.pause; demoUi(); });
+  setInterval(demoTick, 100);
+}
+
 // ---------------------------------------------------------------- canlı veri
 const MAXBUF = 3000;                 // 10 Hz'de 5 dk
 let buf = [], lastId = 0, win = 60, lastRx = null;
@@ -631,7 +773,8 @@ function kpis(x) {
 
 async function live() {
   try {
-    const j = await (await fetch(lastId ? `data.php?q=live&since=${lastId}` : `data.php?q=live&n=${MAXBUF}`)).json();
+    const j = await getJ(lastId ? `data.php?q=live&since=${lastId}` : `data.php?q=live&n=${MAXBUF}`);
+    if (j.reset) { buf = []; lastId = 0; }   // kayıttan oynatma: sahne değişti / başa sardı
     alerts(j.events);                        // önce: BOOT / CAN_TIMEOUT izleme bütünlüğüne girer
     for (const x of j.rows) {
       for (const k of ['t_ms', 'soc', 'soh', 'temp', 'i_allow', 'state', 'tec', 'rec', 'run_id', 'cause', 'ts', 'i_chg',
@@ -660,7 +803,8 @@ function fresh() {
   const s = (Date.now() - lastRx) / 1000;
   $('fresh').innerHTML = '<i class="live"></i>' + (s < 5 ? 'Live' : `No new data for ${s < 120 ? s.toFixed(0) + ' s' : (s / 60).toFixed(0) + ' min'}`);
   $('fresh').className = s < 5 ? 'on' : 'stale';
-  if (s >= 5) { $('banner').className = 'banner'; $('b_ico').textContent = '?'; $('b_title').textContent = 'No live data';
+  if (DEMO) { $('fresh').innerHTML = '<i class="live"></i>' + (demo.pause ? 'Paused' : 'Replay'); $('fresh').className = 'demo'; return; }
+  if (s >= 5) { $('banner').className = 'band'; lastSt = -1; $('b_ico').textContent = '?'; $('b_title').textContent = 'No live data';
                 $('b_text').textContent = 'The values below are the last ones received.';
                 // ECU susuyor (watchdog'suz sonsuz döngü, kablo, gateway): stres hiç bilinmiyor
                 $('o_psi').textContent = '?'; $('o_psi_u').hidden = true; $('o_psibar').style.width = '0%'; $('o_psibar').parentElement.classList.add('hatch');
@@ -722,7 +866,7 @@ const cRtt = new Chart($('c_rtt'), { type: 'line', data: { datasets: [{ label: '
 
 async function link() {
   try {
-    const [j, h] = await Promise.all([(await fetch('data.php?q=link&min=5')).json(), (await fetch('data.php?q=linkhist&min=5')).json()]);
+    const [j, h] = await Promise.all([getJ('data.php?q=link&min=5'), getJ('data.php?q=linkhist&min=5')]);
     const pair = (a, b) => a == null ? '—' : `${a} / ${b}`;
     $('l_rtt').textContent = pair(j.rtt_p50, j.rtt_p95);
     $('l_age').textContent = pair(j.age_p50, j.age_p95);
@@ -742,7 +886,7 @@ async function link() {
 // ---------------------------------------------------------------- senaryo merkezi
 async function runs() {
   try {
-    const j = await (await fetch('data.php?q=runs')).json();
+    const j = await getJ('data.php?q=runs');
     const p = j.filter(r => r.result === 'PASS').length, fl = j.filter(r => r.result === 'FAIL').length;
     $('sum').textContent = `${j.length} runs — ${p} PASS, ${fl} FAIL` + (p + fl ? ` (pass rate ${(100 * p / (p + fl)).toFixed(1)} %)` : '') + ' · click a row for its traces';
     $('runs').innerHTML = j.map(r => `<tr class="click" data-id="${esc(r.run_id)}" data-name="${esc(r.name)}">
@@ -753,7 +897,7 @@ const dch = { soc: mk('d_soc', [['SOC', 'soc', C.s1]], { dec: 2 }),
               tmp: mk('d_tmp', [['Core est.', 'temp', C.s1]], { max: 62, ref: [{ v: 55, t: 'LIMP 55 °C' }, { v: 60, t: 'SAFE 60 °C' }] }),
               ia: mk('d_ia', [['I_allow discharge', 'i_allow', C.s1]]) };
 async function detail(id, name) {
-  const j = await (await fetch(`data.php?q=run&id=${id}`)).json();
+  const j = await getJ(`data.php?q=run&id=${id}`);
   const rows = j.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, num(v)])));
   $('detail').style.display = '';
   $('dtitle').textContent = `Run ${id} — ${name}`;
@@ -807,6 +951,64 @@ function tick(el, f) {                    // yayın üstünde kısa çizgi (sın
   el.setAttribute('x2', GC + r1 * Math.cos(a)); el.setAttribute('y2', GC + r1 * Math.sin(a));
 }
 ['g_soc_trk', 'g_pw_trk'].forEach(id => $(id).setAttribute('d', arc(0, 1)));
+$('g_soc_tk').innerHTML = [0, 0.25, 0.5, 0.75, 1].map(v => {         // SOC yayında %25'lik çentikler
+  const a = (G0 + GS * v) * Math.PI / 180, r0 = GR + 10, r1 = GR + 15;
+  return `<line class="tk" x1="${GC + r0 * Math.cos(a)}" y1="${GC + r0 * Math.sin(a)}" x2="${GC + r1 * Math.cos(a)}" y2="${GC + r1 * Math.sin(a)}"/>`;
+}).join('');
+
+// yumuşak geçiş: değer hedefe her karede %18 yaklaşır (requestAnimationFrame); null değer doğrudan yazılır
+const TW = {}; let twOn = false, lastSt = -1, pulseT = 0;
+function tween(k, to, apply) {
+  const t = TW[k] ?? (TW[k] = { v: to }); t.to = to; t.apply = apply;
+  if (!twOn) { twOn = true; requestAnimationFrame(twStep); }
+}
+function twStep() {
+  let busy = false;
+  for (const t of Object.values(TW)) {
+    const d = t.to - t.v;
+    if (Math.abs(d) > 0.02) { t.v += d * 0.18; busy = true; } else t.v = t.to;
+    t.apply(t.v);
+  }
+  if (busy) requestAnimationFrame(twStep); else twOn = false;
+}
+
+// araç çizimi + uyarı lambaları. Farlar ECU çıkışlarının aynası (app_ecu.c apply_outputs, BMS_OUTPUTS=1):
+// seviye r = I_allow / I_nom; kısa far max(r, 0,25), uzun far r >= 0,7 ise; SAFE'te ve açılışın ilk 1 s'sinde sönük
+const IC = {
+  k: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="14" r="2"/><circle cx="19" cy="14" r="2"/><path id="kb" d="M7 13 L17 9"/></svg>',
+  kc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="14" r="2"/><circle cx="19" cy="14" r="2"/><path d="M7 14 H17"/></svg>',
+  lo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 6 C6 6 4 9 4 12 s2 6 7 6 z"/><path d="M14 9 l6 2 M14 13 l6 2 M14 17 l6 2"/></svg>',
+  hi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 6 C6 6 4 9 4 12 s2 6 7 6 z"/><path d="M14 8 h7 M14 12 h7 M14 16 h7"/></svg>',
+  chg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  tmp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 10v6"/></svg>',
+  fan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 5-2 7M14 12c4 0 7 1 7 4s-5 2-7-2M12 14c0 4-1 7-4 7s-2-5 2-7M10 12c-4 0-7-1-7-4s5-2 7 2"/></svg>',
+  sen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>',
+};
+function car(x, st) {
+  const r = Math.max(0, Math.min(1, (x.i_allow ?? 0) / I_NOM_DIS));
+  const off = st === 0 || st === 4 || x.t_ms < 1000;
+  const lo = off ? 0 : Math.max(r, 0.25), hi = off || r < 0.7 ? 0 : r;
+  $('c_lo').setAttribute('opacity', (0.25 + 0.75 * lo) * (lo > 0)); $('c_hi').setAttribute('opacity', hi);
+  ['c_l1', 'c_l2'].forEach(id => $(id).classList.toggle('on', lo > 0));
+  const h = 76 * Math.max(0, Math.min(1, (x.soc ?? 0) / 100));
+  $('c_pack').setAttribute('y', 208 - h); $('c_pack').setAttribute('height', h);
+  $('c_pack').style.fill = off ? 'var(--axis)' : '';
+  const c = x.cause ?? 0, s = x.$s, p = x.v_pack != null && x.i_meas != null ? x.v_pack * x.i_meas / 1000 : null;
+  const T = [
+    [off ? 'k' : 'kc', off ? 'Contactor open' : 'Contactor closed', off ? (st === 4 ? 't-bad' : 't-off') : 't-ok'],
+    ['lo', lo > 0 ? `Low beam ${f(100 * lo, 0)} %` : 'Low beam off', lo > 0 ? 't-info' : 't-off'],
+    ['hi', hi > 0 ? 'High beam' : 'High beam off', hi > 0 ? 't-info' : 't-off'],
+  ];
+  if (p != null && p < -0.05 && !off) T.push(['chg', 'Charging', 't-ok']);
+  if (c & (1 | 16 | 256 | 512 | 2048)) T.push(['tmp', c & 2048 ? 'Thermal event' : c & 256 ? 'Unexplained heating' : 'Battery warm',
+                                          c & (256 | 2048) ? 't-bad' : 't-warn']);
+  if (c & 2) T.push(['fan', 'Cooling fault', 't-warn']);
+  if (s.bad.temp || s.bad.cur || (c & 32)) T.push(['sen', s.bad.temp ? 'Temperature sensor' : 'Sensor fault', 't-warn']);
+  if (s.bad.link) T.push(['link', 'No measurements', 't-bad']);
+  if (s.bad.ecu) T.push(['sen', 'Controller fault', 't-bad']);
+  $('tells').innerHTML = T.map(([i, t, k]) => `<span class="tell ${k}">${IC[i]}${esc(t)}</span>`).join('');
+}
 // menzil: kullanılabilir enerji (19S x 3,6 V x 58,2 Ah x kapasite SOH) x SOC / tüketim. Tüketim son 5 dk'nın
 // sürüşünden (>= 0,3 km yol); daha azsa tipik değer. Tahmindir, ECU hesaplamaz.
 const PACK_KWH = 19 * 3.6 * 58.2 / 1000, WHKM_TYP = 45;
@@ -835,9 +1037,13 @@ function overview(x) {
   else if (st === 4 && s.bad.link) why = ['measurements from the battery stopped arriving'];
   if (s.bad.temp) why = why.map(t => t === 'a sensor has failed' ? 'the temperature sensor is not reading' : t);
   else if (s.bad.cur) why = why.map(t => t === 'a sensor has failed' ? 'the current reading is implausible' : t);
-  $('banner').className = `banner s${st}`; $('b_ico').textContent = ICON[st] ?? '?';
+  $('banner').className = `band s${st}` + (st !== lastSt && lastSt >= 0 ? ' pulse' : '') + ((x.cause ?? 0) & 2048 ? ' alarm' : '');
+  if (st !== lastSt) { clearTimeout(pulseT); pulseT = setTimeout(() => $('banner').classList.remove('pulse'), 1500); }
+  lastSt = st; $('b_ico').textContent = ICON[st] ?? '?';
   $('b_title').textContent = TITLE[st] ?? '?';
-  const tail = why.length ? `Because ${why.join(' and ')}.` : '';
+  // DERATE nedensiz: limit hâlâ toparlanıyor (açılış rampası ya da neden kalktıktan sonraki dönüş)
+  const tail = why.length ? `Because ${why.join(' and ')}.` : st === 2 ? (x.t_ms < 30000 ? 'Power is ramping up after start-up.'
+             : 'The limit is recovering after the cause cleared.') : '';
   $('b_text').textContent = [BASE[st], st >= 2 ? tail : ''].filter(Boolean).join(' ') || ' ';
   if ((x.cause ?? 0) & 2048) {                 // termal olay: kontaktör açıkken ısınma sürüyor, en üst uyarı
     $('b_title').textContent = 'THERMAL EVENT: leave the vehicle';
@@ -848,26 +1054,27 @@ function overview(x) {
   $('o_ready').textContent = p != null && p < -0.05 && st <= 2 ? 'CHARGING' : READY[st] ?? '—';
   $('o_ready').className = `ready s${st}`;
   // batarya: SOC yayı + menzil tahmini
-  $('o_soc').textContent = f(x.soc, 0);
-  $('g_soc').setAttribute('d', arc(0, Math.max(0, Math.min(1, (x.soc ?? 0) / 100))));
+  if (x.soc == null) { $('o_soc').textContent = '—'; $('g_soc').setAttribute('d', ''); }
+  else tween('soc', x.soc, v => { $('o_soc').textContent = f(v, 0); $('g_soc').setAttribute('d', arc(0, Math.max(0, Math.min(1, v / 100)))); });
+  $('g_soc').classList.toggle('low', (x.soc ?? 100) < 15);
   const R = range(x);
   $('o_range').textContent = R.km == null ? '— km' : `≈ ${f(R.km, 0)} km range`;
   $('o_soc_cap').textContent = x.v_pack == null ? ' ' : `Pack ${f(x.v_pack)} V · ` +
     (R.own ? `${f(R.whkm, 0)} Wh/km recently` : `range at a typical ${WHKM_TYP} Wh/km`);
   // hız (ikizden; ECU'da yok)
-  $('o_spd').textContent = x.v_kmh == null ? '—' : f(x.v_kmh, 0);
+  if (x.v_kmh == null) { $('o_spd').textContent = '—'; delete TW.spd; } else tween('spd', x.v_kmh, v => $('o_spd').textContent = f(v, 0));
+  car(x, st);
   // güç yayı: sol şarj / rejeneratif, sağ sürüş; kalın çizgiler = BMS'in izin verdiği sınırlar
   if (p != null) {
     const v = x.v_pack, nd = v * I_NOM_DIS / 1000, nc = v * I_NOM_CHG / 1000, z = nc / (nc + nd);
     const pd = v * (x.i_allow ?? 0) / 1000, pc = v * (x.i_chg ?? 0) / 1000;
-    const fp = Math.max(0, Math.min(1, z + p / (nc + nd)));
-    $('g_pw').setAttribute('d', arc(z, fp)); $('g_pw').classList.toggle('chg', p < 0);
+    tween('pw', p, w => { $('g_pw').setAttribute('d', arc(z, Math.max(0, Math.min(1, z + w / (nc + nd))))); $('o_pw').textContent = kw(w); });
+    $('g_pw').classList.toggle('chg', p < 0);
     tick($('g_pw_zero'), z); tick($('g_pw_lim_d'), Math.min(1, z + pd / (nc + nd))); tick($('g_pw_lim_c'), Math.max(0, z - pc / (nc + nd)));
-    $('o_pw').textContent = kw(p);
     $('o_pw_h').textContent = p < -0.05 ? 'Charging' : 'Power';
     $('o_pw_cap').textContent = p < -0.05 ? `${kw(pc)} kW charge allowed` : `${kw(pd)} kW available`;
   } else {
-    $('o_pw').textContent = '—'; $('g_pw').setAttribute('d', '');
+    $('o_pw').textContent = '—'; $('g_pw').setAttribute('d', ''); delete TW.pw;
     $('o_pw_cap').textContent = `I_allow ${f(x.i_allow, 0)} A`;
   }
   // sıcaklık: çekirdek kestirimi (ECU'nun karar verdiği değer)
@@ -939,7 +1146,7 @@ function alerts(evs) {
 // buton testleri (gateway --emu): BUTTON = basış, REACTION = ECU'nun beklenen moda geçiş süresi
 async function tests() {
   try {
-    const ev = (await (await fetch('data.php?q=tests')).json()).reverse();   // eskiden yeniye
+    const ev = (await getJ('data.php?q=tests')).reverse();   // eskiden yeniye
     const rows = [];
     for (const e of ev) {
       const t = new Date(utc(e.rx_at)).toLocaleTimeString([], { hour12: false });
@@ -965,7 +1172,8 @@ const drawEng = draw;
 draw = function () { if (!$('eng').hidden) drawEng(); };
 try { const v = localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').querySelector('[data-v="eng"]').click(); } catch (e) {}
 
-live(); runs(); link(); tests();
+setTimeout(() => document.body.classList.remove('boot'), 1200);
+(DEMO ? demoInit() : Promise.resolve()).then(() => { live(); runs(); link(); tests(); });
 setInterval(tests, 2000);
 setInterval(live, 1000);
 setInterval(fresh, 1000);
