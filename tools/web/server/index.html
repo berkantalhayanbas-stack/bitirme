@@ -1131,21 +1131,27 @@ $('g_soc_tk').innerHTML = [0, 0.25, 0.5, 0.75, 1].map(v => {         // SOC yay�
   return `<line class="tk" x1="${GC + r0 * Math.cos(a)}" y1="${GC + r0 * Math.sin(a)}" x2="${GC + r1 * Math.cos(a)}" y2="${GC + r1 * Math.sin(a)}"/>`;
 }).join('');
 
-// yumuşak geçiş: değer hedefe her karede %18 yaklaşır (requestAnimationFrame); null değer doğrudan yazılır
-const TW = {}; let twOn = false, lastSt = -1, pulseT = 0;
+// yumuşak geçiş: zamana bağlı üstel yaklaşma (τ = 0,15 s), kare hızından bağımsız. Pencere arkadayken tarayıcı
+// kareleri seyreltir: 0,5 s'den uzun boşlukta değer doğrudan hedefe atlar (eski değer ekranda kalmasın)
+const TW = {}; let twOn = false, twT = 0, lastSt = -1, pulseT = 0;
 function tween(k, to, apply) {
   const t = TW[k] ?? (TW[k] = { v: to }); t.to = to; t.apply = apply;
-  if (!twOn) { twOn = true; requestAnimationFrame(twStep); }
+  if (!twOn) { twOn = true; twT = 0; requestAnimationFrame(twStep); }
 }
-function twStep() {
+function twStep(ts) {
+  const dt = twT ? (ts - twT) / 1000 : 0.016; twT = ts;
+  const a = dt > 0.5 ? 1 : 1 - Math.exp(-dt / 0.15);
   let busy = false;
   for (const t of Object.values(TW)) {
     const d = t.to - t.v;
-    if (Math.abs(d) > 0.02) { t.v += d * 0.18; busy = true; } else t.v = t.to;
+    if (Math.abs(d) > 0.02) { t.v += d * a; busy = true; } else t.v = t.to;
     t.apply(t.v);
   }
   if (busy) requestAnimationFrame(twStep); else twOn = false;
 }
+document.addEventListener('visibilitychange', () => {        // geri gelince bekletmeden hedefe
+  if (document.visibilityState === 'visible') for (const t of Object.values(TW)) { t.v = t.to; t.apply(t.v); }
+});
 
 // araç çizimi + uyarı lambaları. Farlar ECU çıkışlarının aynası (app_ecu.c apply_outputs, BMS_OUTPUTS=1):
 // seviye r = I_allow / I_nom; kısa far max(r, 0,25), uzun far r >= 0,7 ise; SAFE'te ve açılışın ilk 1 s'sinde sönük
@@ -1211,7 +1217,8 @@ function range(x) {
     if (dt <= 0 || dt > 2 / 3600 || b.v_kmh == null || b.v_pack == null || b.i_meas == null) continue;
     e += b.v_pack * b.i_meas * dt;  d += b.v_kmh * dt;                          // Wh, km
   }
-  const own = d >= 0.3 && e > 0, whkm = own ? e / d : WHKM_TYP;
+  // kısa ya da dur-kalk yolda oran anlamsızlaşır (fren, rejeneratif, park): makul aralık dışındaysa tipik değer
+  const own = d >= 0.3 && e > 0 && e / d >= 15 && e / d <= 150, whkm = own ? e / d : WHKM_TYP;
   const soh = (x.soh ?? 100) / 100;
   return { km: x.soc / 100 * PACK_KWH * soh * 1000 / whkm, whkm, own };
 }
@@ -1226,6 +1233,8 @@ function overview(x) {
   if (st === 4 && s.bad.ecu) why = [/watchdog/.test(s.bad.ecu) ? 'the battery controller was restarted by its watchdog'
                                                                 : 'the battery controller failed its flash self-check'];
   else if (st === 4 && s.bad.link) why = ['measurements from the battery stopped arriving'];
+  // ölçüm kesildi ama geri geldi: ECU kilitli SAFE'te kalır (neden yalnız 128); "sert sınır" denmesin
+  else if (st === 4 && canLost && (x.cause ?? 0) === 128) why = ['measurements from the battery were interrupted (a service restart is needed)'];
   if (s.bad.temp) why = why.map(t => t === 'a sensor has failed' ? 'the temperature sensor is not reading' : t);
   else if (s.bad.cur) why = why.map(t => t === 'a sensor has failed' ? 'the current reading is implausible' : t);
   $('banner').className = `band s${st}` + (st !== lastSt && lastSt >= 0 ? ' pulse' : '') + ((x.cause ?? 0) & 2048 ? ' alarm' : '');
@@ -1256,7 +1265,7 @@ function overview(x) {
   if (x.v_kmh == null) { $('o_spd').textContent = '—'; delete TW.spd; } else tween('spd', x.v_kmh, v => $('o_spd').textContent = f(v, 0));
   car(x, st);
   // güç yayı: sol şarj / rejeneratif, sağ sürüş; kalın çizgiler = BMS'in izin verdiği sınırlar
-  if (p != null) {
+  if (p != null && x.v_pack > 1) {            // açılışta / watchdog sonrası paket gerilimi 0 gelebilir: 0/0 yay çizmesin
     const v = x.v_pack, nd = v * I_NOM_DIS / 1000, nc = v * I_NOM_CHG / 1000, z = nc / (nc + nd);
     const pd = v * (x.i_allow ?? 0) / 1000, pc = v * (x.i_chg ?? 0) / 1000;
     tween('pw', p, w => { $('g_pw').setAttribute('d', arc(z, Math.max(0, Math.min(1, z + w / (nc + nd))))); $('o_pw').textContent = kw(w); });
