@@ -80,7 +80,7 @@
   #eng .grid { gap:8px; padding:0 12px 12px; }
   #eng .card { padding:10px 12px; border-radius:8px; }
   #eng h2 { font-size:12.5px; margin:0 0 8px; color:var(--fg); }
-  #eng .plot { height:190px; }
+  #eng .plot { height:210px; }
   .stats { display:grid; gap:8px; grid-template-columns:repeat(8,minmax(0,1fr)); }
   @media (max-width:1200px) { .stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   @media (max-width:560px) { .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -510,7 +510,7 @@ const CRIT = [['psi_t', 'Core temperature', 1.0, 'battery temperature'], ['psi_c
 // gücü kısan kriterler (Ψ_P); Ψ_A yalnız şarjı kısar, Ψ_H ve Ψ_B gösterge
 const LIMITS = { psi_t: 'p', psi_c: 'p', psi_tdot: 'p', psi_a: 'c' };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const C = Object.fromEntries(['fg', 'fg2', 'mut', 'grid', 'axis', 'card', 's1', 's2', 's3', 's4', 's5', 's6',
+const C = Object.fromEntries(['fg', 'fg2', 'mut', 'grid', 'axis', 'card', 'card2', 'acc', 's1', 's2', 's3', 's4', 's5', 's6',
                               'good', 'warning', 'serious', 'critical', 'none'].map(k => [k, css('--' + k)]));
 const ST_COL = [C.none, C.good, C.warning, C.serious, C.critical];
 
@@ -603,41 +603,88 @@ const crossPlugin = { id: 'cross', afterDraw(ch) {
   const a = ch.tooltip?.getActiveElements?.(); if (!a?.length) return;
   const { ctx, chartArea: A } = ch, x = a[0].element.x;
   ctx.save(); ctx.strokeStyle = C.axis; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, A.top); ctx.lineTo(x, A.bottom); ctx.stroke(); ctx.restore(); } };
-// seri adını son noktanın yanına yaz (en fazla 4 seri; çakışanları aralar)
+// sağ uçta son değer, seri renginde (çakışanları aralar); seri adları alttaki lejantta
 const endLabel = { id: 'endLabel', afterDatasetsDraw(ch) {
-  if (!ch.options.plugins.endLabel?.on || ch.width < 480) return;      // dar ekranda yalnız lejant
-  const { ctx, chartArea: A } = ch, L = [];
+  if (ch.width < 300) return;
+  const { ctx, chartArea: A } = ch, L = [], dec = ch.options.plugins.endLabel?.dec ?? 1, unit = ch.options.plugins.endLabel?.unit ?? '';
   ch.data.datasets.forEach((d, i) => {
-    const m = ch.getDatasetMeta(i); if (m.hidden) return;
-    for (let k = m.data.length - 1; k >= 0; k--) { const p = m.data[k]; if (d.data[k]?.y != null && !p.skip) { L.push({ y: p.y, t: d.label }); break; } }
+    const m = ch.getDatasetMeta(i); if (m.hidden || (ch.data.datasets.length > 4 && i > 0)) return;   // çok seride lejant + yalnız ilki
+    for (let k = m.data.length - 1; k >= 0; k--) {
+      const p = m.data[k];
+      if (d.data[k]?.y != null && !p.skip) { L.push({ y: p.y, t: d.label, v: d.data[k].y, c: d.borderColor }); break; }
+    }
   });
-  L.sort((a, b) => a.y - b.y); for (let i = 1; i < L.length; i++) L[i].y = Math.max(L[i].y, L[i - 1].y + 12);
-  ctx.save(); ctx.font = '11px system-ui'; ctx.fillStyle = C.fg2; ctx.textBaseline = 'middle';
-  L.forEach(l => ctx.fillText(l.t, A.right + 6, Math.min(Math.max(l.y, A.top + 4), A.bottom)));
+  const one = ch.data.datasets.length === 1;
+  L.sort((a, b) => a.y - b.y); for (let i = 1; i < L.length; i++) L[i].y = Math.max(L[i].y, L[i - 1].y + 15);
+  ctx.save(); ctx.textBaseline = 'middle';
+  L.forEach(l => {
+    const y = Math.min(Math.max(l.y, A.top + 6), A.bottom - 6), x = A.right + 8;
+    ctx.font = '650 13px system-ui'; ctx.fillStyle = l.c;
+    const v = l.v.toFixed(dec) + (unit ? ' ' + unit : '');
+    ctx.fillText(v, x, y);
+  });
   ctx.restore(); } };
-Chart.register(refPlugin, crossPlugin, endLabel);
+// eşik bölgeleri: değer ekseninde soluk renkli bantlar (durum renkleri, BMS eşikleri)
+const zonePlugin = { id: 'zones', beforeDatasetsDraw(ch) {
+  const Z = ch.options.plugins.zones?.list; if (!Z) return;
+  const { ctx, chartArea: A, scales: { y } } = ch;
+  ctx.save();
+  for (const z of Z) {
+    const y0 = Math.max(A.top, Math.min(A.bottom, y.getPixelForValue(z.to ?? y.max))), y1 = Math.max(A.top, Math.min(A.bottom, y.getPixelForValue(z.from)));
+    if (y1 - y0 < 1) continue;
+    ctx.fillStyle = C[z.c] + '22'; ctx.fillRect(A.left, y0, A.right - A.left, y1 - y0);
+  }
+  ctx.restore(); } };
+// grafiğin altında ince ECU durumu şeridi: her grafikte "o anda hangi moddaydı" görülür
+const statePlugin = { id: 'stateband', afterDatasetsDraw(ch) {
+  const R = ch.$rows; if (!ch.options.plugins.stateband?.on || !R?.length) return;
+  const { ctx, chartArea: A, scales: { x } } = ch, h = 4;
+  ctx.save();
+  let s0 = 0;
+  for (let k = 1; k <= R.length; k++) {
+    if (k < R.length && R[k].state === R[s0].state) continue;
+    const a = Math.max(A.left, x.getPixelForValue(R[s0].t_ms / 1000));
+    const b = Math.min(A.right, x.getPixelForValue((k < R.length ? R[k].t_ms : R[k - 1].t_ms + 100) / 1000));
+    ctx.fillStyle = ST_COL[R[s0].state] ?? C.none; ctx.fillRect(a, A.bottom - h, Math.max(1, b - a), h);
+    s0 = k;
+  }
+  ctx.restore(); } };
+Chart.register(refPlugin, crossPlugin, endLabel, zonePlugin, statePlugin);
 Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+Chart.defaults.font.size = 12;
 Chart.defaults.color = C.fg2;
 
+// ilk serinin altına dikey geçişli dolgu (seri renginden saydama)
+const grad = color => c => {
+  const A = c.chart.chartArea; if (!A) return 'transparent';
+  const g = c.chart.ctx.createLinearGradient(0, A.top, 0, A.bottom);
+  g.addColorStop(0, color + '59'); g.addColorStop(1, color + '00'); return g;
+};
 // series: [ad, alan adı ya da fonksiyon, renk]; tek eksen (iki ölçek yok)
+// o: dec, min, max, ref (eşik çizgileri), zones [{from, to, c}], dash, unit, fill (false = dolgusuz), state (false = şeritsiz)
 function mk(id, series, o = {}) {
-  const ds = series.map(([label, , color], i) => ({ label, data: [], borderColor: color, backgroundColor: color, borderWidth: 2,
-    pointRadius: 0, pointHoverRadius: 4, spanGaps: false, borderDash: o.dash?.[i] ?? [] }));
+  const filled = o.fill !== false && series.length <= 3;
+  const ds = series.map(([label, , color], i) => ({ label, data: [], borderColor: color, borderWidth: i === 0 ? 2.4 : 1.8,
+    backgroundColor: filled && i === 0 ? grad(color) : color, fill: filled && i === 0 ? 'start' : false,
+    cubicInterpolationMode: 'monotone', pointRadius: 0, pointHoverRadius: 4, pointHoverBorderWidth: 2, spanGaps: false,
+    borderDash: o.dash?.[i] ?? [] }));
   const many = series.length > 1;
   const ch = new Chart($(id), { type: 'line', data: { datasets: ds }, options: {
     animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
     interaction: { mode: 'nearest', axis: 'x', intersect: false },
-    layout: { padding: c => ({ right: many && c.chart.width >= 480 ? 92 : 8 }) },
+    layout: { padding: c => ({ right: c.chart.width >= 300 ? (o.unit && o.unit.length > 2 ? 86 : 64) : 8, top: 4 }) },
     plugins: {
-      legend: { display: many, position: 'top', align: 'start', labels: { boxWidth: 12, boxHeight: 2, color: C.fg2 } },
-      tooltip: { callbacks: { title: it => `t = ${it[0].parsed.x.toFixed(1)} s`,
-                              label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '—' : it.parsed.y.toFixed(o.dec ?? 1)}` } },
-      ref: { lines: o.ref }, endLabel: { on: many },
+      legend: { display: many, position: 'bottom', align: 'start', labels: { boxWidth: 14, boxHeight: 3, color: C.fg2, padding: 10 } },
+      tooltip: { backgroundColor: C.card2, borderColor: C.axis, borderWidth: 1, titleColor: C.fg, bodyColor: C.fg, padding: 10,
+                 boxPadding: 4, usePointStyle: true, titleFont: { weight: '600' },
+                 callbacks: { title: it => `t = ${it[0].parsed.x.toFixed(1)} s`,
+                              label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '—' : it.parsed.y.toFixed(o.dec ?? 1)}${o.unit ? ' ' + o.unit : ''}` } },
+      ref: { lines: o.ref }, zones: { list: o.zones }, endLabel: { dec: o.dec ?? 1, unit: o.unit }, stateband: { on: o.state !== false },
       decimation: { enabled: true, algorithm: 'min-max' } },
     scales: {
       x: { type: 'linear', ticks: { color: C.fg2, maxTicksLimit: 7, includeBounds: false, callback: v => `${+(+v).toFixed(1)} s` },
-           grid: { color: C.grid }, border: { color: C.axis } },
-      y: { ticks: { color: C.fg2, maxTicksLimit: 6 }, grid: { color: C.grid }, border: { color: C.axis },
+           grid: { display: false }, border: { color: C.axis } },
+      y: { ticks: { color: C.fg2, maxTicksLimit: 5, padding: 6 }, grid: { color: C.grid }, border: { display: false },
            suggestedMin: o.min, suggestedMax: o.max } } } });
   ch.$series = series;
   return ch;
@@ -647,6 +694,7 @@ function fill(ch, rows, x0, x1) {
   ch.$series.forEach(([, key], i) => {
     ch.data.datasets[i].data = rows.map(r => ({ x: r.t_ms / 1000, y: typeof key === 'function' ? key(r) : num(r[key]) }));
   });
+  ch.$rows = rows;
   ch.options.scales.x.min = x0; ch.options.scales.x.max = x1;
   ch.update('none');
 }
@@ -758,11 +806,11 @@ const MAXBUF = 3000;                 // 10 Hz'de 5 dk
 let buf = [], lastId = 0, win = 60, lastRx = null;
 const ch = {
   cur: mk('c_cur', [['I measured', 'i_meas', C.s1], ['I_allow discharge', 'i_allow', C.s2],
-                    ['−I_allow charge', r => r.i_chg == null ? null : -r.i_chg, C.s3]], { dash: [[], [6, 3], [6, 3]] }),
+                    ['−I_allow charge', r => r.i_chg == null ? null : -r.i_chg, C.s3]], { unit: 'A', dash: [[], [6, 3], [6, 3]] }),
   tmp: mk('c_tmp', [['Core est.', 'temp', C.s1], ['Surface est.', 'ts', C.s2], ['Measured', 't_meas', C.s3]],
-          { max: 62, ref: [{ v: 45, t: 'derate 45 °C' }, { v: 55, t: 'LIMP 55 °C' }, { v: 60, t: 'SAFE 60 °C' }] }),
-  v: mk('c_v', [['Max group', 'v_max', C.s1], ['Min group', 'v_min', C.s2]], { dec: 3 }),
-  soc: mk('c_soc', [['SOC', 'soc', C.s1]], { dec: 2 }),
+          { max: 62, unit: '°C', zones: [{ from: 45, to: 55, c: 'warning' }, { from: 55, to: 60, c: 'serious' }, { from: 60, c: 'critical' }], ref: [{ v: 45, t: 'derate 45 °C' }, { v: 55, t: 'LIMP 55 °C' }, { v: 60, t: 'SAFE 60 °C' }] }),
+  v: mk('c_v', [['Max group', 'v_max', C.s1], ['Min group', 'v_min', C.s2]], { dec: 3, unit: 'V', fill: false }),
+  soc: mk('c_soc', [['SOC', 'soc', C.s1]], { dec: 1, unit: '%' }),
   // bilinmeyen kriter grafikte boşluk (0 çizilmez); Ψ yalnız tüm girişler geçerliyken
   psi: mk('c_psi', [['Ψ', r => r.$s?.unk ? null : r.psi_s, C.fg], ['Ψ_T', r => known(r, 'psi_t'), C.s1],
                     ['Ψ_C', r => known(r, 'psi_c'), C.s2], ['Ψ_Tdot', r => known(r, 'psi_tdot'), C.s3],
@@ -772,17 +820,18 @@ const ch = {
   pow: mk('c_pow', [['Used', r => r.v_pack == null || r.i_meas == null ? null : r.v_pack * r.i_meas / 1000, C.s1],
                     ['Allowed (drive)', r => r.v_pack == null ? null : r.v_pack * r.i_allow / 1000, C.s2],
                     ['Allowed (charge)', r => r.v_pack == null || r.i_chg == null ? null : -r.v_pack * r.i_chg / 1000, C.s3]],
-            { dec: 2, dash: [[], [6, 3], [6, 3]] }),
-  spd: mk('c_spd', [['Speed', 'v_kmh', C.s1]], { min: 0 }),
-  td: mk('c_td', [['dT/dt', 'tdot', C.s1]], { dec: 2, ref: [{ v: 3, t: 'Ψ_Tdot starts' }, { v: 10, t: 'full' }] }),
-  dv: mk('c_dv', [['Spread', r => r.v_min == null ? null : 1000 * (r.v_max - r.v_min), C.s1]], { dec: 0, min: 0,
+            { dec: 1, unit: 'kW', dash: [[], [6, 3], [6, 3]] }),
+  spd: mk('c_spd', [['Speed', 'v_kmh', C.s1]], { min: 0, dec: 0, unit: 'km/h' }),
+  td: mk('c_td', [['dT/dt', 'tdot', C.s1]], { dec: 2, unit: '°C/min', zones: [{ from: 3, to: 10, c: 'warning' }, { from: 10, c: 'serious' }], ref: [{ v: 3, t: 'Ψ_Tdot starts' }, { v: 10, t: 'full' }] }),
+  dv: mk('c_dv', [['Spread', r => r.v_min == null ? null : 1000 * (r.v_max - r.v_min), C.s1]], { dec: 0, min: 0, unit: 'mV',
+          zones: [{ from: 50, to: 150, c: 'warning' }, { from: 150, c: 'serious' }],
           ref: [{ v: 50, t: 'Ψ_B starts' }, { v: 150, t: 'full' }] }),
-  age: mk('c_age', [['Cycle', 'r_cyc', C.s5], ['Calendar', 'r_cal', C.s4]], { dec: 2, min: 0,
+  age: mk('c_age', [['Cycle', 'r_cyc', C.s5], ['Calendar', 'r_cal', C.s4]], { dec: 2, min: 0, unit: '×',
            ref: [{ v: 1, t: 'reference' }, { v: 2, t: 'calendar counted' }, { v: 8, t: 'Ψ_A = 1' }] }),
   dmg: mk('c_dmg', [['Damage', 'dmg', C.s5]], { dec: 4, min: 0 }),
-  kr: mk('c_kr', [['k_R', 'k_r', C.s4]], { dec: 3, min: 0.9, max: 1.4, ref: [{ v: 1.2, t: 'Ψ_H starts' }, { v: 1.3, t: 'SOH ~80 %' }] }),
-  soh: mk('c_soh', [['Learned', 'soh_c', C.s1], ['Shown', 'soh', C.s2]], { dec: 1, min: 70, max: 100, dash: [[], [6, 3]] }),
-  can: mk('c_can', [['TEC', 'tec', C.s2], ['REC', 'rec', C.s1]], { dec: 0, min: 0, ref: [{ v: 128, t: 'error passive' }] }),
+  kr: mk('c_kr', [['k_R', 'k_r', C.s4]], { dec: 3, min: 0.9, max: 1.4, zones: [{ from: 1.2, to: 1.3, c: 'warning' }, { from: 1.3, c: 'serious' }], ref: [{ v: 1.2, t: 'Ψ_H starts' }, { v: 1.3, t: 'SOH ~80 %' }] }),
+  soh: mk('c_soh', [['Learned', 'soh_c', C.s1], ['Shown', 'soh', C.s2]], { dec: 1, min: 70, max: 100, unit: '%', dash: [[], [6, 3]] }),
+  can: mk('c_can', [['TEC', 'tec', C.s2], ['REC', 'rec', C.s1]], { dec: 0, min: 0, zones: [{ from: 128, c: 'critical' }], ref: [{ v: 128, t: 'error passive' }] }),
 };
 function known(r, k) { return r.$s?.crit[k]?.k === 'unk' ? null : r[k]; }
 const CRIT_COL = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6];
@@ -1040,8 +1089,8 @@ async function runs() {
       <td>${esc(r.run_id)}</td><td>${esc(r.name)}</td><td class="res ${esc(r.result)}">${esc(r.result)}</td><td>${esc(r.dur_s ?? '—')}</td><td>${esc(r.summary)}</td></tr>`).join('');
   } catch (e) {}
 }
-const dch = { soc: mk('d_soc', [['SOC', 'soc', C.s1]], { dec: 2 }),
-              tmp: mk('d_tmp', [['Core est.', 'temp', C.s1]], { max: 62, ref: [{ v: 55, t: 'LIMP 55 °C' }, { v: 60, t: 'SAFE 60 °C' }] }),
+const dch = { soc: mk('d_soc', [['SOC', 'soc', C.s1]], { dec: 1, unit: '%' }),
+              tmp: mk('d_tmp', [['Core est.', 'temp', C.s1]], { max: 62, unit: '°C', zones: [{ from: 45, to: 55, c: 'warning' }, { from: 55, to: 60, c: 'serious' }, { from: 60, c: 'critical' }], ref: [{ v: 55, t: 'LIMP 55 °C' }, { v: 60, t: 'SAFE 60 °C' }] }),
               ia: mk('d_ia', [['I_allow discharge', 'i_allow', C.s1]]) };
 async function detail(id, name) {
   const j = await getJ(`data.php?q=run&id=${id}`);
