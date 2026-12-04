@@ -709,9 +709,15 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const demo = { d: null, cur: 0, speed: 1, pause: false, scene: -1, reset: false };
 const sceneAt = i => { let k = 0; demo.d.scenes.forEach((s, n) => { if (s.row <= i) k = n; }); return k; };
 const utcStr = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+// demo verisi data.php üzerinden (hosting .json dosyasını 403 ile reddediyor); tek istek, hata olursa bir kez söylenir
+let demoP = null;
+function demoLoad() {
+  return demoP ??= fetch('data.php?q=demo').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(e => { $('fresh').innerHTML = '<i class="live"></i>Replay data not available'; $('fresh').className = 'stale'; throw e; });
+}
 async function getJ(url) {
   if (!DEMO) return (await fetch(url)).json();
-  if (!demo.d) demo.d = await (await fetch('demo.json')).json();
+  if (!demo.d) demo.d = await demoLoad();
   return demoApi(new URLSearchParams(url.split('?')[1]));
 }
 function demoTick() {                        // 100 ms'de bir: imleç hız kadar satır ilerler, sonda başa sarar
@@ -767,7 +773,7 @@ function demoUi() {
 }
 async function demoInit() {
   $('demobar').hidden = false;
-  demo.d = demo.d ?? await (await fetch('demo.json')).json();
+  demo.d = demo.d ?? await demoLoad();
   $('demo_scene').innerHTML = demo.d.scenes.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
   demo.scene = 0; demoUi(); demoProg();
   $('demo_scene').addEventListener('change', ev => demoJump(+ev.target.value));

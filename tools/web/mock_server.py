@@ -122,6 +122,8 @@ class H(BaseHTTPRequestHandler):
             return self.out({"error": "not found"}, 404)
         q = parse_qs(u.query)
         k = q.get("q", ["live"])[0]
+        if k == "demo":                             # data.php ile aynı: demo.json PHP üzerinden
+            return self.out(open(os.path.join(HERE, "server", "demo.json"), "rb").read())
         if k == "live":
             since = int(q.get("since", ["0"])[0])
             n = max(1, min(3000, int(q.get("n", ["600"])[0])))

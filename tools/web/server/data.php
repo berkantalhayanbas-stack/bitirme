@@ -6,7 +6,14 @@
 // GET ?q=linkhist&min=5    → son N dakikanın yığın başına RTT / uçtan uca gecikme / kayıp (grafik)
 // GET ?q=tests             → son mod butonu basışları ve ECU tepkileri (BUTTON / REACTION olayları)
 // GET ?q=ping              → sunucu kontrolü (SQLite sürümü, satır sayısı)
+// GET ?q=demo              → kayıttan oynatma verisi (demo.json; hosting .json dosyalarını doğrudan sunmuyor: 403)
 require __DIR__ . '/config.php';
+if (($_GET['q'] ?? '') === 'demo') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=3600');
+    readfile(__DIR__ . '/demo.json');
+    exit;
+}
 
 // yüzdelik (en yakın sıra); boşsa null. mock_server.py'deki pct() ile aynı
 function pct(array $v, float $q) {
