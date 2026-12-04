@@ -76,6 +76,45 @@
   ul.ev time { color:var(--mut); font-variant-numeric:tabular-nums; white-space:nowrap; }
   .dot { width:8px; height:8px; border-radius:50%; flex:none; margin-top:5px; background:var(--axis); }
 
+  /* ---- Technical details: Grafana tarzı yoğun pano (eşikte renklenen sayı kutuları, yarım daire göstergeler) */
+  #eng .grid { gap:8px; padding:0 12px 12px; }
+  #eng .card { padding:10px 12px; border-radius:8px; }
+  #eng h2 { font-size:12.5px; margin:0 0 8px; color:var(--fg); }
+  #eng .plot { height:190px; }
+  .stats { display:grid; gap:8px; grid-template-columns:repeat(8,minmax(0,1fr)); }
+  @media (max-width:1200px) { .stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  @media (max-width:560px) { .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .stat { position:relative; overflow:hidden; border-radius:8px; padding:8px 10px 10px; min-height:96px; color:#fff;
+          background:color-mix(in srgb, var(--sb, var(--s1)) 78%, #000); border:1px solid rgba(255,255,255,.06); }
+  .stat.lv1 { --sb:var(--good); } .stat.lv2 { --sb:var(--warning); color:#0b0b0b; } .stat.lv3 { --sb:var(--serious); }
+  .stat.lv4 { --sb:var(--critical); } .stat.lv0 { --sb:var(--axis); }
+  .stat.n1 { --sb:var(--s1); } .stat.n2 { --sb:#5b6bd6; } .stat.n3 { --sb:#2a8fa3; } .stat.n4 { --sb:#7d5bd6; }
+  .stat h4 { margin:0; font-size:11.5px; font-weight:600; opacity:.85; position:relative; }
+  .stat b { position:relative; display:block; font-size:clamp(24px,2.6vw,34px); font-weight:600; line-height:1.15; margin-top:6px;
+            font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .stat b small { font-size:.5em; font-weight:500; opacity:.85; margin-left:3px; }
+  .stat svg { position:absolute; left:0; right:0; bottom:0; width:100%; height:48%; }
+  .stat svg path { fill:currentColor; fill-opacity:.16; stroke:currentColor; stroke-opacity:.55; stroke-width:1.5; vector-effect:non-scaling-stroke; }
+  .gauges { display:grid; gap:8px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  @media (max-width:760px) { .gauges { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .sg { text-align:center; min-width:0; }
+  .sg svg { width:100%; max-width:220px; display:block; margin:0 auto; overflow:visible; }
+  .sg .zt { fill:none; stroke-width:5; }
+  .sg .tr2 { fill:none; stroke:var(--grid); stroke-width:16; }
+  .sg .vl { fill:none; stroke-width:16; transition:stroke .3s; }
+  .sg text.v { fill:var(--fg); font-size:30px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .sg text.u { fill:var(--fg2); font-size:11px; }
+  .sg text.k { fill:var(--mut); font-size:9px; }
+  .sg span { display:block; font-size:12px; color:var(--fg2); margin-top:-4px; }
+  table.evt { font-size:12.5px; }
+  table.evt td { padding:4px 6px; }
+  table.evt td.sev { font-weight:650; white-space:nowrap; border-radius:4px; }
+  .sev.v1 { background:color-mix(in srgb, var(--good) 75%, #000); color:#fff; }
+  .sev.v2 { background:var(--warning); color:#0b0b0b; } .sev.v3 { background:var(--serious); color:#fff; }
+  .sev.v4 { background:var(--critical); color:#fff; } .sev.v0 { background:var(--card2); color:var(--fg2); }
+  table.evt time { color:var(--mut); font-variant-numeric:tabular-nums; }
+  .evwrap { max-height:300px; overflow:auto; }
+
   /* ---- sekmeler, kayıttan oynatma çubuğu */
   .tabs { display:flex; background:var(--card2); border:1px solid var(--ring); border-radius:10px; padding:3px; }
   .tabs button { font:inherit; font-size:13px; border:0; background:none; color:var(--fg2); padding:6px 14px; border-radius:7px; cursor:pointer; }
@@ -357,8 +396,12 @@
   <button class="btn" id="csv" title="Download the buffered live data as CSV">CSV</button>
 </div>
 <div class="grid">
+  <!-- eşikte renklenen kutular: renk yalnız eşiği bir BMS kuralına bağlı olanlarda (sıcaklık 45/55/60 = DERATE/LIMP/SAFE,
+       güç sınırı = durum, CAN hata sayacı 128 = error passive); diğerleri nötr seri renginde -->
+  <div class="wide stats" id="stats"></div>
+  <div class="card wide"><h2>Gauges <small>coloured zones = BMS thresholds</small></h2><div class="gauges" id="gauges"></div></div>
   <div class="card wide">
-    <h2>Live values <small id="kpi_t"></small></h2>
+    <h2>All live values <small id="kpi_t"></small></h2>
     <div class="kpis">
       <div class="kpi"><b id="k_soc">—</b><span>SOC (%)</span></div>
       <div class="kpi"><b id="k_v">—</b><span>Pack voltage (V)</span></div>
@@ -417,7 +460,8 @@
   <div class="card"><h2>Capacity SOH (%) <small>learned between rests, stored in flash</small></h2><div class="plot"><canvas id="c_soh"></canvas></div></div>
   <div class="card"><h2>CAN error counters <small>error passive at 128, bus-off at 256</small></h2><div class="plot"><canvas id="c_can"></canvas></div></div>
 
-  <div class="card"><h2>Recent events</h2><ul class="ev" id="events"></ul></div>
+  <div class="card"><h2>Recent events <small>colour = severity</small></h2><div class="evwrap"><table class="evt">
+    <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="events"></tbody></table></div></div>
   <div class="card">
     <h2>Link quality <small>last 5 min</small></h2>
     <div class="kpis">
@@ -777,7 +821,73 @@ let draw = function () {
   strip($('strip'), rows, x0, x1 === x0 ? x0 + 1 : x1);
 }
 
+// olay önem derecesi (renk): 4 kritik, 3 ciddi, 2 uyarı, 1 normale dönüş, 0 bilgi
+const SEV = { SAFE_STOP: 4, THERMAL_EVENT: 4, CAN_TIMEOUT: 4, HARD_LIMIT: 4, THERMAL_ANOMALY: 4, LIMP_HOME: 3, SENSOR_FAULT: 3,
+  DERATE: 2, THERMAL_DERATE: 2, COOLING_ALARM: 2, SOP_DISCHARGE: 2, SOP_CHARGE: 2, TEMP_RISE_RATE: 2, RESISTANCE_GROWTH: 2,
+  DATASHEET_T_LIMIT: 2, SOC_EMPTY: 2, CONTACTOR_OPEN: 3, NORMAL: 1, CONTACTOR_CLOSE: 1 };
+const tLevel = t => t == null ? 0 : t < 45 ? 1 : t < 55 ? 2 : t < 60 ? 3 : 4;      // 45 / 55 / 60 °C eşikleri
+// kutular: [başlık, değer(x), birim, ondalık, sınıf(x) (lvN eşik rengi / nN nötr), eğri değeri(r)]
+const STATS = [
+  ['State of charge', x => x.soc, '%', 1, () => 'n1', r => r.soc],
+  ['Current', x => x.i_meas, 'A', 1, () => 'n2', r => r.i_meas],
+  ['Pack voltage', x => x.v_pack, 'V', 1, () => 'n3', r => r.v_pack],
+  ['Core temp. (est.)', x => x.temp, '°C', 1, x => 'lv' + tLevel(x.temp), r => r.temp],
+  ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, '%', 0, x => 'lv' + (x.state ?? 0), r => r.i_allow],
+  ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, '%', 0, () => 'n4', r => r.psi_s],
+  ['Group spread', x => x.v_min == null ? null : 1000 * (x.v_max - x.v_min), 'mV', 0, () => 'n3', r => r.v_min == null ? null : r.v_max - r.v_min],
+  ['CAN TEC / REC', x => x.tec, '', 0, x => 'lv' + (x.tec >= 128 || x.rec >= 128 ? 4 : x.tec > 0 || x.rec > 0 ? 2 : 1), r => r.tec],
+];
+$('stats').innerHTML = STATS.map((d, i) => `<div class="stat" id="st_${i}"><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">` +
+  `<path id="sp_${i}"/></svg><h4>${d[0]}</h4><b id="sv_${i}">—</b></div>`).join('');
+function spark(rows, fn) {                    // alan eğrisi, kutunun alt yarısı; ölçek pencere içi min-max
+  const v = rows.map(fn).filter(y => y != null && isFinite(y));
+  if (v.length < 2) return '';
+  let lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const n = rows.length, pts = [];
+  rows.forEach((r, k) => { const y = fn(r); if (y != null && isFinite(y)) pts.push(`${(100 * k / (n - 1)).toFixed(2)},${(28 - 26 * (y - lo) / (hi - lo)).toFixed(2)}`); });
+  return `M0,30 L${pts.join(' L')} L100,30 Z`;
+}
+// yarım daire göstergeler: [başlık, değer, min, max, birim, ondalık, bölgeler [üst sınır, renk], açıklama]
+const GAUGES = [
+  ['Core temperature', x => x.temp, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'DERATE 45 · LIMP 55 · SAFE 60'],
+  ['Measured surface temp.', x => x.t_meas, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'NTC on the pack (twin)'],
+  ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, 0, 100, '%', 0, [[100, 'axis']], 'I_allow / datasheet 1.5C'],
+  ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, 0, 100, '%', 0, [[100, 'axis']], 'Ψ_P part limits power'],
+];
+const SG0 = 180, SGS = 180, SGR = 70, SGC = [100, 96];
+const sgPt = (a, r = SGR) => [SGC[0] + r * Math.cos(a * Math.PI / 180), SGC[1] + r * Math.sin(a * Math.PI / 180)];
+function sgArc(f0, f1, r = SGR) {
+  if (f1 - f0 < 0.003) return '';
+  const [x0, y0] = sgPt(SG0 + SGS * f0, r), [x1, y1] = sgPt(SG0 + SGS * f1, r);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+$('gauges').innerHTML = GAUGES.map(([name, , lo, hi, unit, , zones, note], i) => {
+  let a = lo;
+  const z = zones.map(([b, c]) => { const p = `<path class="zt" d="${sgArc((a - lo) / (hi - lo), (b - lo) / (hi - lo), SGR + 13)}" stroke="var(--${c})"/>`; a = b; return p; }).join('');
+  return `<div class="sg"><svg viewBox="0 0 200 112" aria-hidden="true">${z}<path class="tr2" d="${sgArc(0, 1)}"/><path class="vl" id="gv_${i}"/>` +
+    `<text class="v" id="gt_${i}" x="100" y="92" text-anchor="middle">—</text><text class="u" x="100" y="108" text-anchor="middle">${unit}</text>` +
+    `<text class="k" x="24" y="110" text-anchor="middle">${lo}</text><text class="k" x="176" y="110" text-anchor="middle">${hi}</text></svg>` +
+    `<b style="font-size:12.5px">${name}</b><span>${note}</span></div>`;
+}).join('');
+function panels(x) {
+  const x1 = buf[buf.length - 1].t_ms / 1000, rows = buf.filter(r => r.t_ms / 1000 >= x1 - win);
+  const step = Math.max(1, Math.floor(rows.length / 120)), rs = rows.filter((r, k) => k % step === 0);   // eğri en fazla ~120 nokta
+  STATS.forEach(([, val, unit, dec, cls, sp], i) => {
+    const v = val(x);
+    $('st_' + i).className = 'stat ' + cls(x);
+    $('sv_' + i).innerHTML = v == null ? '—' : i === 7 ? `${x.tec}<small>/ ${x.rec}</small>` : `${f(v, dec)}<small>${unit}</small>`;
+    $('sp_' + i).setAttribute('d', spark(rs, sp));
+  });
+  GAUGES.forEach(([, val, lo, hi, , dec, zones], i) => {
+    const v = val(x), fr = v == null ? 0 : Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    const zc = v == null ? 'axis' : (zones.find(([b]) => v <= b) ?? zones[zones.length - 1])[1];
+    $('gv_' + i).setAttribute('d', sgArc(0, fr)); $('gv_' + i).setAttribute('stroke', zc === 'axis' ? 'var(--acc)' : `var(--${zc})`);
+    $('gt_' + i).textContent = v == null ? '—' : f(v, dec);
+  });
+}
+
 function kpis(x) {
+  if (!$('eng').hidden) panels(x);
   const has = x.v_pack != null;
   $('wide_hint').style.display = has ? 'none' : 'block';
   $('k_soc').textContent = f(x.soc);
@@ -829,11 +939,10 @@ async function live() {
     if (buf.length > MAXBUF) buf = buf.slice(-MAXBUF);
     if (j.rows.length) { const x = buf[buf.length - 1]; x.$s = sight(x); lastRx = utc(x.rx_at); kpis(x); overview(x); draw(); }
     $('events').innerHTML = j.events.map(e => {
-      const st = STATES.indexOf(String(e.code).replace('_', '-')), col = st > 0 ? ST_COL[st] : C.axis;
       const t = new Date(utc(e.rx_at)).toLocaleTimeString([], { hour12: false });
-      return `<li><span class="dot" style="background:${col}"></span><time>${t}</time><span><b>${esc(e.code)}</b> ${esc(e.detail === '-' ? '' : e.detail)}
-              <small style="color:var(--mut)">(run ${esc(e.run_id)}, ${(e.t_ms / 1000).toFixed(1)} s)</small></span></li>`;
-    }).join('');
+      return `<tr><td><time>${t}</time><br><small class="muted">run ${esc(e.run_id)}, ${(e.t_ms / 1000).toFixed(1)} s</small></td>` +
+             `<td class="sev v${SEV[e.code] ?? 0}">${esc(e.code)}</td><td>${esc(e.detail === '-' ? '' : e.detail)}</td></tr>`;
+    }).join('') || '<tr><td colspan="3" class="muted">No events</td></tr>';
   } catch (e) { $('fresh').innerHTML = '<i class="live"></i>Connection error'; $('fresh').className = 'stale'; }
 }
 function fresh() {
