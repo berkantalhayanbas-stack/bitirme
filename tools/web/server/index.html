@@ -47,7 +47,8 @@
   .btn { font:inherit; font-size:12px; padding:5px 11px; border:1px solid var(--ring); background:var(--card2);
          color:var(--fg); border-radius:8px; cursor:pointer; transition:background .15s, transform .08s; }
   .btn:hover { background:var(--hover); } .btn:active, .seg button:active, .tabs button:active { transform:scale(.96); }
-  select.btn { padding-right:8px; max-width:min(70vw,300px); }
+  select.btn { padding-right:8px; max-width:min(70vw,250px); }
+  @media (max-width:1400px) { #demo_src { display:none; } }   /* tarih seçicinin ipucunda kalır */
   #theme { width:34px; padding:5px 0; font-size:15px; line-height:1; }
   .grid { display:grid; gap:12px; padding:0 16px 16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); }
   .card { background:var(--card); border:1px solid var(--ring); border-radius:12px; padding:14px; min-width:0; box-shadow:var(--shadow); }
@@ -86,6 +87,11 @@
   @keyframes livep { 0% { box-shadow:0 0 0 0 color-mix(in srgb, var(--good) 60%, transparent); } 70%, 100% { box-shadow:0 0 0 7px transparent; } }
   :root[data-theme="light"] .seg button[aria-pressed="true"], :root[data-theme="light"] .demobar .tag { color:#fff; }
   .demobar { display:flex; align-items:center; gap:6px 8px; flex-wrap:wrap; font-size:12px; color:var(--fg2); }
+  .prog { position:relative; width:150px; height:6px; border-radius:3px; background:var(--grid); cursor:pointer; touch-action:none; }
+  .prog i { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:3px; background:var(--acc); }
+  .prog::after { content:""; position:absolute; inset:-9px 0; }   /* parmakla tutulacak alan */
+  #demo_t { font-variant-numeric:tabular-nums; min-width:76px; }
+  @media (pointer:coarse) { .prog { width:190px; height:8px; } }
   .demobar .tag { font-weight:750; letter-spacing:.12em; font-size:11px; color:#06222b; background:var(--acc); padding:3px 8px; border-radius:6px; }
   .toolbar { display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:12px 16px; }
   .muted { color:var(--mut); font-weight:400; }
@@ -154,6 +160,15 @@
   .car .kk.closed { stroke:var(--good); transform:rotate(0deg); } .car .kk.open { transform:rotate(-32deg); }
   .car .kdot { fill:var(--fg2); }
   .car text { fill:var(--mut); font-size:8px; letter-spacing:.08em; font-family:inherit; }
+  .car .lane { stroke:var(--axis); stroke-width:2; stroke-dasharray:14 12; stroke-linecap:round; }
+  .car .edge { stroke:var(--grid); stroke-width:2; }
+  .car .packfill.dis { animation:flow var(--fl,2s) ease-in-out infinite; }
+  .car .packfill.chg { fill:color-mix(in srgb, var(--s3) 70%, transparent); animation:flow 1.6s ease-in-out infinite; }
+  @keyframes flow { 50% { opacity:.55; } }
+  /* vites: hızdan ve kontaktörden türetilir (araçta vites kolu yok; ikiz sürüşü) */
+  .gear { display:flex; gap:10px; font-size:15px; font-weight:700; letter-spacing:.04em; color:var(--axis); margin:2px 0 -2px; }
+  .gear span { transition:color .3s, text-shadow .3s; }
+  .gear span.on { color:var(--fg); text-shadow:0 0 10px color-mix(in srgb, var(--acc) 70%, transparent); }
   /* uyarı lambaları (araç göstergesindeki "telltale"lar) */
   .tells { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:6px; }
   .tell { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:4px 9px; border-radius:999px;
@@ -171,6 +186,7 @@
   .ovgrid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
   @media (max-width:720px) { .ovgrid.two { grid-template-columns:1fr; } }
   .tile { background:var(--card); border:1px solid var(--ring); border-radius:14px; padding:16px 18px; min-width:0; box-shadow:var(--shadow); }
+  .tile h3 svg { width:14px; height:14px; vertical-align:-2px; margin-right:6px; color:var(--acc); }
   .tile h3 { margin:0 0 6px; font-size:11.5px; font-weight:650; color:var(--fg2); letter-spacing:.1em; text-transform:uppercase; }
   .big { font-size:44px; font-weight:650; line-height:1.1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
   .big small { font-size:16px; font-weight:500; color:var(--fg2); margin-left:4px; letter-spacing:0; }
@@ -235,6 +251,7 @@
     <span class="tag">REPLAY</span><span id="demo_src"></span>
     <select class="btn" id="demo_scene" aria-label="Scene"></select>
     <span class="seg" id="demo_speed"><button data-x="1">1×</button><button data-x="4">4×</button><button data-x="16">16×</button></span>
+    <span class="prog" id="demo_prog" title="Position in the scene: click or drag to seek"><i id="demo_bar"></i></span><span id="demo_t"></span>
     <button class="btn" id="demo_pause">Pause</button>
   </span>
   <span class="spacer"></span>
@@ -255,6 +272,7 @@
     </div>
     <div class="mid">
       <span class="ready" id="o_ready">—</span>
+      <div class="gear" id="o_gear" aria-label="Gear"><span>P</span><span>R</span><span>N</span><span>D</span></div>
       <div class="speed"><span id="o_spd">—</span><small>km/h</small></div>
       <!-- üstten araç: farlar ECU çıkışını izler (app_ecu.c apply_outputs), paket dolgusu = SOC -->
       <svg class="car" viewBox="0 -44 188 296" aria-hidden="true">
@@ -262,6 +280,8 @@
           <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></linearGradient></defs>
         <path class="beam" id="c_hi" d="M60 62 L18 -44 L92 -44 L86 62 Z M102 62 L96 -44 L170 -44 L128 62 Z" fill="url(#beamg)" opacity="0"/>
         <path class="beam" id="c_lo" d="M60 62 L36 4 L84 4 L80 62 Z M108 62 L104 4 L152 4 L128 62 Z" fill="url(#beamg)" opacity="0"/>
+        <line class="edge" x1="6" y1="-44" x2="6" y2="252"/><line class="edge" x1="182" y1="-44" x2="182" y2="252"/>
+        <line class="lane" id="c_lane1" x1="28" y1="-44" x2="28" y2="252"/><line class="lane" id="c_lane2" x1="160" y1="-44" x2="160" y2="252"/>
         <rect class="wheel" x="47" y="80" width="10" height="32" rx="4"/><rect class="wheel" x="131" y="80" width="10" height="32" rx="4"/>
         <rect class="wheel" x="47" y="194" width="10" height="32" rx="4"/><rect class="wheel" x="131" y="194" width="10" height="32" rx="4"/>
         <rect class="body" x="55" y="58" width="78" height="190" rx="30"/>
@@ -285,7 +305,7 @@
   </section>
   <div class="ovgrid">
     <section class="tile">
-      <h3>Battery temperature</h3>
+      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 10v6"/></svg>Battery temperature</h3>
       <div class="big"><span id="o_t">—</span><small>°C</small></div>
       <div class="tscale" aria-hidden="true"><div class="mk" id="o_tmk"></div></div>
       <div class="tticks" id="o_tticks"></div>
@@ -293,7 +313,7 @@
     </section>
     <!-- akü sağlığı: telefonlardaki "Pil Sağlığı" gibi; kapasite park-park arası öğrenilir, flash'ta kalıcı -->
     <section class="tile">
-      <h3>Battery health</h3>
+      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Battery health</h3>
       <div class="big"><span id="o_soh">—</span><small>%</small></div>
       <p class="cap"><b>Maximum capacity</b> compared with a new pack</p>
       <p class="cap" id="o_perf">&nbsp;</p>
@@ -301,26 +321,26 @@
       <p class="cap" id="o_learn">&nbsp;</p>
     </section>
     <section class="tile">
-      <h3>Battery stress</h3>
+      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/></svg>Battery stress</h3>
       <div class="big"><span id="o_psi">—</span><small id="o_psi_u">%</small></div>
       <div class="psibar" aria-hidden="true"><div id="o_psibar"></div></div>
       <p class="cap" id="o_psi_cap">&nbsp;</p>
     </section>
     <section class="tile">
-      <h3>Cell balance</h3>
+      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19V9M10 19V6M15 19V8M20 19V10"/></svg>Cell balance</h3>
       <div class="big"><span id="o_dv">—</span><small>mV</small></div>
       <p class="cap" id="o_dv_cap">&nbsp;</p>
     </section>
   </div>
   <section class="tile"><div class="sees" id="o_sees" style="margin:0;padding:0;border:0"></div></section>
   <section class="tile">
-    <h3>Button tests <span class="muted">· cause pressed on the test bench → mode the ECU chose by itself</span></h3>
+    <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Button tests <span class="muted">· cause pressed on the test bench → mode the ECU chose by itself</span></h3>
     <table class="tests"><thead><tr><th>Time</th><th>Button (cause)</th><th>ECU reaction</th></tr></thead>
     <tbody id="tests"><tr><td colspan="3" class="muted">No button pressed yet</td></tr></tbody></table>
   </section>
   <div class="ovgrid two">
-    <section class="tile"><h3>Recent alerts</h3><ul class="alerts" id="alerts"><li class="muted">None</li></ul></section>
-    <section class="tile"><h3>Connection</h3><p class="conn" id="o_link">—</p></section>
+    <section class="tile"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg>Recent alerts</h3><ul class="alerts" id="alerts"><li class="muted">None</li></ul></section>
+    <section class="tile"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Connection</h3><p class="conn" id="o_link">—</p></section>
   </div>
 </main>
 
@@ -629,8 +649,21 @@ function demoTick() {                        // 100 ms'de bir: imleç hız kadar
   if (demo.cur >= demo.d.rows.length) { demo.cur = 0; demo.reset = true; }
   const k = sceneAt(Math.floor(demo.cur));
   if (k !== demo.scene) { demo.scene = k; demo.reset = true; demoUi(); }
+  demoProg();
 }
-function demoJump(k) { demo.cur = demo.d.scenes[k].row; demo.scene = k; demo.reset = true; demoUi(); live(); tests(); }
+const sceneEnd = k => k + 1 < demo.d.scenes.length ? demo.d.scenes[k + 1].row : demo.d.rows.length;
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function demoProg() {                        // sahne içi konum: çubuk + geçen / toplam süre
+  const k = Math.max(0, demo.scene), a = demo.d.scenes[k].row, b = sceneEnd(k);
+  $('demo_bar').style.width = `${100 * Math.min(1, (demo.cur - a) / (b - a))}%`;
+  $('demo_t').textContent = `${mmss((demo.cur - a) / 10)} / ${mmss((b - a) / 10)}`;
+}
+function demoSeek(ev) {
+  const r = $('demo_prog').getBoundingClientRect(), fr = Math.max(0, Math.min(0.999, (ev.clientX - r.left) / r.width));
+  const k = Math.max(0, demo.scene), a = demo.d.scenes[k].row;
+  demo.cur = a + fr * (sceneEnd(k) - a); demo.reset = true; demoProg();
+}
+function demoJump(k) { demo.cur = demo.d.scenes[k].row; demo.scene = k; demo.reset = true; demoUi(); demoProg(); live(); tests(); }
 function demoApi(q) {
   const D = demo.d, cur = Math.floor(demo.cur), now = Date.now(), s0 = D.scenes[sceneAt(cur)].row;
   const at = i => utcStr(now - (cur - i) * 100 / demo.speed);
@@ -657,6 +690,7 @@ function demoUi() {
   const sc = demo.d.scenes[demo.scene] ?? demo.d.scenes[0];
   $('demo_scene').value = String(demo.scene);
   $('demo_src').textContent = `Bench recording, ${sc.date}`;
+  $('demo_scene').title = `Scene recorded on the test bench, ${sc.date} (real STM32 ECU, Arduino twin over CAN)`;
   $('demo_speed').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.x === demo.speed));
   $('demo_pause').textContent = demo.pause ? 'Play' : 'Pause';
 }
@@ -664,10 +698,14 @@ async function demoInit() {
   $('demobar').hidden = false;
   demo.d = demo.d ?? await (await fetch('demo.json')).json();
   $('demo_scene').innerHTML = demo.d.scenes.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
-  demo.scene = 0; demoUi();
+  demo.scene = 0; demoUi(); demoProg();
   $('demo_scene').addEventListener('change', ev => demoJump(+ev.target.value));
   $('demo_speed').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { demo.speed = +b.dataset.x; demoUi(); } });
   $('demo_pause').addEventListener('click', () => { demo.pause = !demo.pause; demoUi(); });
+  let drag = false;                          // tıkla ya da sürükle: sahne içinde atla (bırakınca veri yenilenir)
+  $('demo_prog').addEventListener('pointerdown', ev => { drag = true; $('demo_prog').setPointerCapture(ev.pointerId); demoSeek(ev); });
+  $('demo_prog').addEventListener('pointermove', ev => { if (drag) demoSeek(ev); });
+  $('demo_prog').addEventListener('pointerup', () => { drag = false; live(); tests(); });
   setInterval(demoTick, 100);
 }
 
@@ -985,12 +1023,28 @@ const IC = {
   sen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>',
 };
+// yol çizgileri hızla akar (km/h -> çizim birimi/s); hız tween'den, kare başına
+let roadOff = 0, roadT = 0;
+function road(ts) {
+  const dt = roadT ? Math.min(0.1, (ts - roadT) / 1000) : 0; roadT = ts;
+  const v = TW.spd ? TW.spd.v : 0;
+  if (v > 0.2) { roadOff = (roadOff - v * 1.6 * dt) % 26; $('c_lane1').style.strokeDashoffset = $('c_lane2').style.strokeDashoffset = roadOff; }
+  requestAnimationFrame(road);
+}
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(road);
 function car(x, st) {
   const r = Math.max(0, Math.min(1, (x.i_allow ?? 0) / I_NOM_DIS));
   const off = st === 0 || st === 4 || x.t_ms < 1000;
   const lo = off ? 0 : Math.max(r, 0.25), hi = off || r < 0.7 ? 0 : r;
   $('c_lo').setAttribute('opacity', (0.25 + 0.75 * lo) * (lo > 0)); $('c_hi').setAttribute('opacity', hi);
   ['c_l1', 'c_l2'].forEach(id => $(id).classList.toggle('on', lo > 0));
+  // vites (ikiz sürüşünden): hareket varken D, kontaktör açıkken hareket N, duruşta P
+  const v = x.v_kmh ?? 0, gear = v >= 0.5 ? (off ? 'N' : 'D') : 'P';
+  $('o_gear').querySelectorAll('span').forEach(e => e.classList.toggle('on', e.textContent === gear));
+  // paket: deşarjda akımla hızlanan nabız, şarjda yeşil
+  const I = x.i_meas ?? 0, pk = $('c_pack');
+  pk.classList.toggle('chg', !off && I < -1); pk.classList.toggle('dis', !off && I > 2);
+  pk.style.setProperty('--fl', `${Math.max(0.6, 2.4 - Math.abs(I) / 50).toFixed(2)}s`);
   const h = 76 * Math.max(0, Math.min(1, (x.soc ?? 0) / 100));
   $('c_pack').setAttribute('y', 208 - h); $('c_pack').setAttribute('height', h);
   $('c_pack').style.fill = off ? 'var(--axis)' : '';
