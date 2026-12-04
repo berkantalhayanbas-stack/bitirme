@@ -588,14 +588,16 @@ function seesHtml(s, r) {
 }
 
 // ---------------------------------------------------------------- Chart.js eklentileri
-// eşik çizgileri (kesikli, soluk) + etiket
+// eşikler (Grafana gibi): yazısız ince kesikli çizgi; bölge listesi varsa her bölgenin başında o bölgenin renginde,
+// yoksa ref çizgileri nötr renkte (anlamları kart başlığının alt yazısında)
 const refPlugin = { id: 'ref', afterDatasetsDraw(ch) {
-  const L = ch.options.plugins.ref?.lines; if (!L) return;
+  const Z = ch.options.plugins.zones?.list, L = Z ? Z.map(z => ({ v: z.from, c: C[z.c] })) : (ch.options.plugins.ref?.lines ?? []).map(l => ({ v: l.v, c: C.mut }));
+  if (!L.length) return;
   const { ctx, chartArea: A, scales: { y } } = ch;
-  ctx.save(); ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.strokeStyle = C.mut; ctx.fillStyle = C.fg2; ctx.font = '11px system-ui';
+  ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
   for (const l of L) {
     const py = y.getPixelForValue(l.v); if (py < A.top || py > A.bottom) continue;
-    ctx.beginPath(); ctx.moveTo(A.left, py); ctx.lineTo(A.right, py); ctx.stroke(); ctx.fillText(l.t, A.left + 4, py - 3);
+    ctx.strokeStyle = l.c; ctx.beginPath(); ctx.moveTo(A.left, py); ctx.lineTo(A.right, py); ctx.stroke();
   }
   ctx.restore(); } };
 // fareyle dikey imleç çizgisi
@@ -603,88 +605,42 @@ const crossPlugin = { id: 'cross', afterDraw(ch) {
   const a = ch.tooltip?.getActiveElements?.(); if (!a?.length) return;
   const { ctx, chartArea: A } = ch, x = a[0].element.x;
   ctx.save(); ctx.strokeStyle = C.axis; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, A.top); ctx.lineTo(x, A.bottom); ctx.stroke(); ctx.restore(); } };
-// sağ uçta son değer, seri renginde (çakışanları aralar); seri adları alttaki lejantta
-const endLabel = { id: 'endLabel', afterDatasetsDraw(ch) {
-  if (ch.width < 300) return;
-  const { ctx, chartArea: A } = ch, L = [], dec = ch.options.plugins.endLabel?.dec ?? 1, unit = ch.options.plugins.endLabel?.unit ?? '';
-  ch.data.datasets.forEach((d, i) => {
-    const m = ch.getDatasetMeta(i); if (m.hidden || (ch.data.datasets.length > 4 && i > 0)) return;   // çok seride lejant + yalnız ilki
-    for (let k = m.data.length - 1; k >= 0; k--) {
-      const p = m.data[k];
-      if (d.data[k]?.y != null && !p.skip) { L.push({ y: p.y, t: d.label, v: d.data[k].y, c: d.borderColor }); break; }
-    }
-  });
-  const one = ch.data.datasets.length === 1;
-  L.sort((a, b) => a.y - b.y); for (let i = 1; i < L.length; i++) L[i].y = Math.max(L[i].y, L[i - 1].y + 15);
-  ctx.save(); ctx.textBaseline = 'middle';
-  L.forEach(l => {
-    const y = Math.min(Math.max(l.y, A.top + 6), A.bottom - 6), x = A.right + 8;
-    ctx.font = '650 13px system-ui'; ctx.fillStyle = l.c;
-    const v = l.v.toFixed(dec) + (unit ? ' ' + unit : '');
-    ctx.fillText(v, x, y);
-  });
-  ctx.restore(); } };
-// eşik bölgeleri: değer ekseninde soluk renkli bantlar (durum renkleri, BMS eşikleri)
-const zonePlugin = { id: 'zones', beforeDatasetsDraw(ch) {
-  const Z = ch.options.plugins.zones?.list; if (!Z) return;
-  const { ctx, chartArea: A, scales: { y } } = ch;
-  ctx.save();
-  for (const z of Z) {
-    const y0 = Math.max(A.top, Math.min(A.bottom, y.getPixelForValue(z.to ?? y.max))), y1 = Math.max(A.top, Math.min(A.bottom, y.getPixelForValue(z.from)));
-    if (y1 - y0 < 1) continue;
-    ctx.fillStyle = C[z.c] + '22'; ctx.fillRect(A.left, y0, A.right - A.left, y1 - y0);
-  }
-  ctx.restore(); } };
-// grafiğin altında ince ECU durumu şeridi: her grafikte "o anda hangi moddaydı" görülür
-const statePlugin = { id: 'stateband', afterDatasetsDraw(ch) {
-  const R = ch.$rows; if (!ch.options.plugins.stateband?.on || !R?.length) return;
-  const { ctx, chartArea: A, scales: { x } } = ch, h = 4;
-  ctx.save();
-  let s0 = 0;
-  for (let k = 1; k <= R.length; k++) {
-    if (k < R.length && R[k].state === R[s0].state) continue;
-    const a = Math.max(A.left, x.getPixelForValue(R[s0].t_ms / 1000));
-    const b = Math.min(A.right, x.getPixelForValue((k < R.length ? R[k].t_ms : R[k - 1].t_ms + 100) / 1000));
-    ctx.fillStyle = ST_COL[R[s0].state] ?? C.none; ctx.fillRect(a, A.bottom - h, Math.max(1, b - a), h);
-    s0 = k;
-  }
-  ctx.restore(); } };
-Chart.register(refPlugin, crossPlugin, endLabel, zonePlugin, statePlugin);
+Chart.register(refPlugin, crossPlugin);
 Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",sans-serif';
-Chart.defaults.font.size = 12;
+Chart.defaults.font.size = 11.5;
 Chart.defaults.color = C.fg2;
 
-// ilk serinin altına dikey geçişli dolgu (seri renginden saydama)
-const grad = color => c => {
-  const A = c.chart.chartArea; if (!A) return 'transparent';
-  const g = c.chart.ctx.createLinearGradient(0, A.top, 0, A.bottom);
-  g.addColorStop(0, color + '59'); g.addColorStop(1, color + '00'); return g;
-};
 // series: [ad, alan adı ya da fonksiyon, renk]; tek eksen (iki ölçek yok)
-// o: dec, min, max, ref (eşik çizgileri), zones [{from, to, c}], dash, unit, fill (false = dolgusuz), state (false = şeritsiz)
+// o: dec, min, max, ref (eşik çizgileri), zones [{from, to, c}] (eşik renkleri), dash, unit, fill (false = dolgusuz)
+// Grafana zaman serisi varsayılanı: 1,5 px çizgi, ilk seride %10 dolgu, lejant altta, her serinin son değeriyle
 function mk(id, series, o = {}) {
   const filled = o.fill !== false && series.length <= 3;
-  const ds = series.map(([label, , color], i) => ({ label, data: [], borderColor: color, borderWidth: i === 0 ? 2.4 : 1.8,
-    backgroundColor: filled && i === 0 ? grad(color) : color, fill: filled && i === 0 ? 'start' : false,
-    cubicInterpolationMode: 'monotone', pointRadius: 0, pointHoverRadius: 4, pointHoverBorderWidth: 2, spanGaps: false,
-    borderDash: o.dash?.[i] ?? [] }));
-  const many = series.length > 1;
+  const ds = series.map(([label, , color], i) => ({ label, data: [], borderColor: color, borderWidth: 1.5,
+    backgroundColor: filled && i === 0 ? color + '1a' : color, fill: filled && i === 0 ? 'start' : false,
+    pointRadius: 0, pointHoverRadius: 3, spanGaps: false, borderDash: o.dash?.[i] ?? [] }));
+  const last = d => { for (let k = d.data.length - 1; k >= 0; k--) if (d.data[k]?.y != null) return d.data[k].y; return null; };
   const ch = new Chart($(id), { type: 'line', data: { datasets: ds }, options: {
     animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
     interaction: { mode: 'nearest', axis: 'x', intersect: false },
-    layout: { padding: c => ({ right: c.chart.width >= 300 ? (o.unit && o.unit.length > 2 ? 86 : 64) : 8, top: 4 }) },
+    layout: { padding: { top: 2, right: 4 } },
     plugins: {
-      legend: { display: many, position: 'bottom', align: 'start', labels: { boxWidth: 14, boxHeight: 3, color: C.fg2, padding: 10 } },
-      tooltip: { backgroundColor: C.card2, borderColor: C.axis, borderWidth: 1, titleColor: C.fg, bodyColor: C.fg, padding: 10,
-                 boxPadding: 4, usePointStyle: true, titleFont: { weight: '600' },
-                 callbacks: { title: it => `t = ${it[0].parsed.x.toFixed(1)} s`,
-                              label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '—' : it.parsed.y.toFixed(o.dec ?? 1)}${o.unit ? ' ' + o.unit : ''}` } },
-      ref: { lines: o.ref }, zones: { list: o.zones }, endLabel: { dec: o.dec ?? 1, unit: o.unit }, stateband: { on: o.state !== false },
+      legend: { display: true, position: 'bottom', align: 'start',
+                labels: { boxWidth: 12, boxHeight: 2, color: C.fg2, padding: 12,
+                          generateLabels: c => c.data.datasets.map((d, i) => {
+                            const v = last(d);
+                            return { text: `${d.label}  ${v == null ? '—' : v.toFixed(o.dec ?? 1) + (o.unit ? ' ' + o.unit : '')}`,
+                                     fillStyle: d.borderColor, strokeStyle: d.borderColor, lineWidth: 0, fontColor: C.fg2,
+                                     hidden: !c.isDatasetVisible(i), datasetIndex: i };
+                          }) } },
+      tooltip: { backgroundColor: C.card2, borderColor: C.axis, borderWidth: 1, titleColor: C.fg, bodyColor: C.fg, padding: 8,
+                 boxPadding: 4, callbacks: { title: it => `t = ${it[0].parsed.x.toFixed(1)} s`,
+                   label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '—' : it.parsed.y.toFixed(o.dec ?? 1)}${o.unit ? ' ' + o.unit : ''}` } },
+      ref: { lines: o.ref }, zones: { list: o.zones },
       decimation: { enabled: true, algorithm: 'min-max' } },
     scales: {
-      x: { type: 'linear', ticks: { color: C.fg2, maxTicksLimit: 7, includeBounds: false, callback: v => `${+(+v).toFixed(1)} s` },
-           grid: { display: false }, border: { color: C.axis } },
-      y: { ticks: { color: C.fg2, maxTicksLimit: 5, padding: 6 }, grid: { color: C.grid }, border: { display: false },
+      x: { type: 'linear', ticks: { color: C.mut, maxTicksLimit: 7, includeBounds: false, callback: v => `${+(+v).toFixed(1)} s` },
+           grid: { color: C.grid + '80' }, border: { display: false } },
+      y: { ticks: { color: C.mut, maxTicksLimit: 5, padding: 6 }, grid: { color: C.grid + '80' }, border: { display: false },
            suggestedMin: o.min, suggestedMax: o.max } } } });
   ch.$series = series;
   return ch;
