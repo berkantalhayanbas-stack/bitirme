@@ -106,6 +106,12 @@
   .sg text.u { fill:var(--fg2); font-size:11px; }
   .sg text.k { fill:var(--mut); font-size:9px; }
   .sg span { display:block; font-size:12px; color:var(--fg2); margin-top:-4px; }
+  details.more { padding:0; }
+  details.more > summary { cursor:pointer; padding:12px 14px; font-size:12.5px; font-weight:600; color:var(--fg); list-style:none; }
+  details.more > summary::before { content:"▸"; display:inline-block; width:16px; color:var(--mut); transition:transform .2s; }
+  details.more[open] > summary::before { transform:rotate(90deg); }
+  details.more > summary small { font-weight:400; color:var(--mut); margin-left:6px; }
+  details.more > .grid { padding:0 8px 8px; }
   table.evt { font-size:12.5px; }
   table.evt td { padding:4px 6px; }
   table.evt td.sev { font-weight:650; white-space:nowrap; border-radius:4px; }
@@ -452,13 +458,17 @@
   <div class="card"><h2>State of charge (%)</h2><div class="plot"><canvas id="c_soc"></canvas></div></div>
   <div class="card"><h2>Power: used and allowed (kW) <small>+ drive, − charge / regeneration</small></h2><div class="plot"><canvas id="c_pow"></canvas></div></div>
   <div class="card"><h2>Vehicle speed (km/h) <small>from the digital twin (gateway --emu)</small></h2><div class="plot"><canvas id="c_spd"></canvas></div></div>
-  <div class="card"><h2>Temperature rise rate (°C/min) <small>Ψ_Tdot starts at 3, full at 10</small></h2><div class="plot"><canvas id="c_td"></canvas></div></div>
-  <div class="card"><h2>Cell group spread V_max − V_min (mV) <small>Ψ_B starts at 50, full at 150 (at |I| &lt; 2 A)</small></h2><div class="plot"><canvas id="c_dv"></canvas></div></div>
-  <div class="card"><h2>Ageing rate vs. 25 °C reference (×) <small>cycle: S(T, SOC, DoD)·|I|/0.5C; calendar: α(V, T), counted above 2×</small></h2><div class="plot"><canvas id="c_age"></canvas></div></div>
-  <div class="card"><h2>Accumulated ageing damage (reference full cycles)</h2><div class="plot"><canvas id="c_dmg"></canvas></div></div>
-  <div class="card"><h2>Internal resistance scale k_R <small>EKF estimate; Ψ_H from 1.2 to 1.3 (SOH ~80 %)</small></h2><div class="plot"><canvas id="c_kr"></canvas></div></div>
-  <div class="card"><h2>Capacity SOH (%) <small>learned between rests, stored in flash</small></h2><div class="plot"><canvas id="c_soh"></canvas></div></div>
-  <div class="card"><h2>CAN error counters <small>error passive at 128, bus-off at 256</small></h2><div class="plot"><canvas id="c_can"></canvas></div></div>
+  <!-- ikincil grafikler varsayılan kapalı: ekran sade kalsın, açınca yeniden boyutlanır -->
+  <details class="card wide more" id="more"><summary>More charts <small>temperature rise rate, cell spread, ageing, damage, k_R, capacity SOH, CAN errors</small></summary>
+  <div class="grid">
+    <div class="card"><h2>Temperature rise rate (°C/min) <small>Ψ_Tdot starts at 3, full at 10</small></h2><div class="plot"><canvas id="c_td"></canvas></div></div>
+    <div class="card"><h2>Cell group spread V_max − V_min (mV) <small>Ψ_B starts at 50, full at 150 (at |I| &lt; 2 A)</small></h2><div class="plot"><canvas id="c_dv"></canvas></div></div>
+    <div class="card"><h2>Ageing rate vs. 25 °C reference (×) <small>cycle: S(T, SOC, DoD)·|I|/0.5C; calendar: α(V, T), counted above 2×</small></h2><div class="plot"><canvas id="c_age"></canvas></div></div>
+    <div class="card"><h2>Accumulated ageing damage (reference full cycles)</h2><div class="plot"><canvas id="c_dmg"></canvas></div></div>
+    <div class="card"><h2>Internal resistance scale k_R <small>EKF estimate; Ψ_H from 1.2 to 1.3 (SOH ~80 %)</small></h2><div class="plot"><canvas id="c_kr"></canvas></div></div>
+    <div class="card"><h2>Capacity SOH (%) <small>learned between rests, stored in flash</small></h2><div class="plot"><canvas id="c_soh"></canvas></div></div>
+    <div class="card"><h2>CAN error counters <small>error passive at 128, bus-off at 256</small></h2><div class="plot"><canvas id="c_can"></canvas></div></div>
+  </div></details>
 
   <div class="card"><h2>Recent events <small>colour = severity</small></h2><div class="evwrap"><table class="evt">
     <thead><tr><th>Time</th><th>Event</th><th>Detail</th></tr></thead><tbody id="events"></tbody></table></div></div>
@@ -610,14 +620,19 @@ Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",sans-serif';
 Chart.defaults.font.size = 11.5;
 Chart.defaults.color = C.fg2;
 
+// koyu temada grafik serileri Grafana'nın yumuşak paletiyle (doygun renkler koyu zeminde göz yoruyor); açık tema aynı
+const DARK = document.documentElement.dataset.theme !== 'light';
+const SOFT = DARK ? { [C.s1]: '#5794f2', [C.s2]: '#ff9830', [C.s3]: '#73bf69', [C.s4]: '#e0b400', [C.s5]: '#b877d9', [C.s6]: '#8ab8ff',
+                      [C.fg]: '#ccccdc' } : {};
+const soft = c => SOFT[c] ?? c;
 // series: [ad, alan adı ya da fonksiyon, renk]; tek eksen (iki ölçek yok)
 // o: dec, min, max, ref (eşik çizgileri), zones [{from, to, c}] (eşik renkleri), dash, unit, fill (false = dolgusuz)
 // Grafana zaman serisi varsayılanı: 1,5 px çizgi, ilk seride %10 dolgu, lejant altta, her serinin son değeriyle
 function mk(id, series, o = {}) {
   const filled = o.fill !== false && series.length <= 3;
-  const ds = series.map(([label, , color], i) => ({ label, data: [], borderColor: color, borderWidth: 1.5,
+  const ds = series.map(([label, , c0], i) => { const color = soft(c0); return { label, data: [], borderColor: color, borderWidth: 1.5,
     backgroundColor: filled && i === 0 ? color + '1a' : color, fill: filled && i === 0 ? 'start' : false,
-    pointRadius: 0, pointHoverRadius: 3, spanGaps: false, borderDash: o.dash?.[i] ?? [] }));
+    pointRadius: 0, pointHoverRadius: 3, spanGaps: false, borderDash: o.dash?.[i] ?? [] }; });
   const last = d => { for (let k = d.data.length - 1; k >= 0; k--) if (d.data[k]?.y != null) return d.data[k].y; return null; };
   const ch = new Chart($(id), { type: 'line', data: { datasets: ds }, options: {
     animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
@@ -645,10 +660,18 @@ function mk(id, series, o = {}) {
   ch.$series = series;
   return ch;
 }
-// satırlardan seriyi doldur (x = ECU zamanı, s)
+// satırlardan seriyi doldur (x = ECU zamanı, s). Grafana gibi aralık ortalaması: en fazla ~150 nokta
+// (1 dk pencerede 4 örnek = 0,4 s); ölçüm gürültüsü göz yormasın. Ortalama yalnız gösterim, CSV ham kalır
 function fill(ch, rows, x0, x1) {
+  const k = Math.max(1, Math.ceil(rows.length / 150));
   ch.$series.forEach(([, key], i) => {
-    ch.data.datasets[i].data = rows.map(r => ({ x: r.t_ms / 1000, y: typeof key === 'function' ? key(r) : num(r[key]) }));
+    const g = r => typeof key === 'function' ? key(r) : num(r[key]), out = [];
+    for (let a = 0; a < rows.length; a += k) {
+      let sx = 0, sy = 0, n = 0, m = 0;
+      for (let b = a; b < Math.min(rows.length, a + k); b++) { sx += rows[b].t_ms; m++; const y = g(rows[b]); if (y != null && isFinite(y)) { sy += y; n++; } }
+      out.push({ x: sx / m / 1000, y: n ? sy / n : null });
+    }
+    ch.data.datasets[i].data = out;
   });
   ch.$rows = rows;
   ch.options.scales.x.min = x0; ch.options.scales.x.max = x1;
@@ -1005,6 +1028,7 @@ $('csv').addEventListener('click', () => {
   a.download = `bms_live_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`; a.click();
 });
 addEventListener('resize', () => draw());
+$('more').addEventListener('toggle', () => { if ($('more').open) { Object.values(ch).forEach(c => c.resize()); draw(); } });
 
 // ---------------------------------------------------------------- bağlantı kalitesi
 // RTT ve UART -> sunucu gecikmesi gateway'de tek saatle ölçülür (link tablosu, data.php?q=link / linkhist)
