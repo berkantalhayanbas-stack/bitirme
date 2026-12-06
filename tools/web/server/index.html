@@ -386,6 +386,13 @@
   .scene .cbar { fill:var(--axis); transition:fill .4s, opacity .4s; }
   .scene .cbar.on { fill:#fff1d6; }
   :root[data-theme="light"] .scene .cbar.on { fill:#d08a1e; }
+  /* ---- Overview = yalnız araç içi gösterge, ekranı doldurur; kartlar Technical details'in başında */
+  #ov { min-height:calc(100vh - 64px); grid-template-rows:auto 1fr; max-width:1400px; }
+  #ov .cluster.rs { align-content:center; }
+  .wing { height:clamp(120px,22vh,230px); }
+  .ring { width:clamp(180px,26vh,290px); }
+  .ring .speed { font-size:clamp(56px,10vh,108px); }
+  .engov { display:grid; gap:14px; padding:4px 16px 16px; }
   .scene #c_hb, .scene #c_lb { transition:opacity .5s; }
 </style>
 </head>
@@ -447,6 +454,22 @@
       <div class="wcap"><span class="glab" id="o_pw_h">Power</span><span><b id="o_pw">—</b> kW · <span id="o_pw_cap">&nbsp;</span></span></div>
     </div>
   </section>
+</main>
+
+<div id="eng" hidden>
+<div class="toolbar">
+  <span id="state" class="badge">—</span>
+  <span id="causes"></span>
+  <span class="spacer"></span>
+  <span class="ctrl">Window
+    <span class="seg" id="win">
+      <button data-s="60" aria-pressed="true">1 min</button><button data-s="300">5 min</button>
+    </span>
+  </span>
+  <button class="btn" id="csv" title="Download the buffered live data as CSV">CSV</button>
+</div>
+<!-- sürücü özeti kartları (2026-12-07): Overview yalnız araç içi gösterge; kartlar burada, grafiklerin üstünde -->
+<div class="engov">
   <div class="ovgrid">
     <section class="tile">
       <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 10v6"/></svg>Battery temperature</h3>
@@ -502,19 +525,6 @@
     <section class="tile"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg>Recent alerts</h3><ul class="alerts" id="alerts"><li class="muted">None</li></ul></section>
     <section class="tile"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Connection</h3><p class="conn" id="o_link">—</p></section>
   </div>
-</main>
-
-<div id="eng" hidden>
-<div class="toolbar">
-  <span id="state" class="badge">—</span>
-  <span id="causes"></span>
-  <span class="spacer"></span>
-  <span class="ctrl">Window
-    <span class="seg" id="win">
-      <button data-s="60" aria-pressed="true">1 min</button><button data-s="300">5 min</button>
-    </span>
-  </span>
-  <button class="btn" id="csv" title="Download the buffered live data as CSV">CSV</button>
 </div>
 <div class="grid">
   <!-- eşikte renklenen kutular: renk yalnız eşiği bir BMS kuralına bağlı olanlarda (sıcaklık 45/55/60 = DERATE/LIMP/SAFE,
