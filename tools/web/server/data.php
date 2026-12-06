@@ -5,7 +5,8 @@
 // GET ?q=link&min=5        → son N dakikanın bağlantı kalitesi (p50/p95, kayıp)
 // GET ?q=linkhist&min=5    → son N dakikanın yığın başına RTT / uçtan uca gecikme / kayıp (grafik)
 // GET ?q=tests             → son mod butonu basışları ve ECU tepkileri (BUTTON / REACTION olayları)
-// GET ?q=ping              → sunucu kontrolü (SQLite sürümü, satır sayısı)
+// GET ?q=cmds              → son uzaktan buton komutları (cmd.php) ve durumları
+// GET ?q=ping             → sunucu kontrolü (SQLite sürümü, satır sayısı)
 // GET ?q=demo              → kayıttan oynatma verisi (demo.json; hosting .json dosyalarını doğrudan sunmuyor: 403)
 require __DIR__ . '/config.php';
 if (($_GET['q'] ?? '') === 'demo') {
@@ -83,6 +84,11 @@ if ($q === 'linkhist') {
 if ($q === 'tests') {
     out($pdo->query("SELECT id,t_ms,code,detail,rx_at FROM events WHERE code IN ('BUTTON','REACTION')
                      ORDER BY id DESC LIMIT 16")->fetchAll());
+}
+
+if ($q === 'cmds') {      // son uzaktan komutlar (cmd.php) ve durumları; remote = uzaktan komut açık mı
+    out(['remote' => defined('CMD_KEY') && CMD_KEY !== '',
+         'cmds' => $pdo->query('SELECT id,cmd,state,created_ms,sent_ms,done_ms FROM commands ORDER BY id DESC LIMIT 5')->fetchAll()]);
 }
 
 if ($q === 'ping') {

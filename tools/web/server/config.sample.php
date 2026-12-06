@@ -4,6 +4,24 @@
 // Dosya web kökünün DIŞINDA tutulur (~/bitirmeprj_data/bms.sqlite); yazılamazsa bu klasördeki data/
 // alt klasörüne düşer (data/.htaccess dışarıdan erişimi kapatır).
 const API_KEY = 'DEGISTIR_uzun_rastgele_anahtar';
+// Panelden uzaktan buton basışı (cmd.php) için ayrı anahtar: panel bir kez sorar, tarayıcıda saklar.
+// API_KEY tarayıcıya hiç gitmez. Boş bırakılırsa uzaktan komut kapalıdır (cmd.php 403).
+const CMD_KEY = '';
+const CMD_TTL_MS = 10000;      // bu sürede gateway'e verilmeyen komut atılır (bağlantı dönünce birikmiş basışlar uygulanmasın)
+
+// Gateway'in istediği bekleyen komutlar (api.php): süresi geçenleri expired yap, kalanları sent olarak işaretleyip döndür.
+// done: gateway'in Uno'ya yazdığını bildirdiği komut numaraları.
+function cmd_exchange(PDO $pdo, array $done, bool $want): array {
+    $now = (int)round(microtime(true) * 1000);
+    $d = $pdo->prepare("UPDATE commands SET state='done', done_ms=? WHERE id=? AND state='sent'");
+    foreach (array_slice($done, 0, 50) as $id) $d->execute([$now, (int)$id]);
+    if (!$want) return [];
+    $pdo->prepare("UPDATE commands SET state='expired' WHERE state='queued' AND created_ms < ?")->execute([$now - CMD_TTL_MS]);
+    $q = $pdo->query("SELECT id, cmd FROM commands WHERE state='queued' ORDER BY id LIMIT 5")->fetchAll();
+    $s = $pdo->prepare("UPDATE commands SET state='sent', sent_ms=? WHERE id=?");
+    foreach ($q as $c) $s->execute([$now, (int)$c['id']]);
+    return array_map(function ($c) { return ['id' => (int)$c['id'], 'cmd' => $c['cmd']]; }, $q);
+}
 
 function db_file(): string {
     $outside = dirname(__DIR__, 2) . '/bitirmeprj_data';

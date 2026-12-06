@@ -40,12 +40,18 @@ durumu izleyip beklenen moda geçiş süresini "REACTION" olayı olarak ekler (P
 NORMAL butonuyla dönülür). Klavyeden "emu <komut>" Uno'ya gider (ör. emu k 2), diğerleri ECU'ya.
 demo_run.py COM10'u kullandığı için --emu ile aynı anda çalışmaz. --emu-init "y 88; v 43": Uno açılınca
 gönderilecek twin_emu komutları (ör. gerçek paket tahmini SOH %88, veri/real_pack_age.py).
+
+Uzaktan buton (--emu ile): panel düğmesi -> cmd.php kuyruğu -> api.php yanıtındaki "cmds" -> Uno'ya yazılır.
+Gateway her istekte want_cmds gönderir; veri yokken de 1 s'de bir yoklar. Yalnız "k <1-5>" / "l <1-5>" geçer
+(sunucu ne gönderirse göndersin seri porta başka metin yazılmaz). Yazılan komut numarası sonraki istekte
+cmd_done ile bildirilir; Uno'nun B satırı gelen basış "[remote]" etiketiyle panele gider.
 """
 import collections
 import csv
 import json
 import os
 import pathlib
+import re
 import statistics
 import sys
 import threading
@@ -140,6 +146,10 @@ uart = Uart()
 seq_last = 0
 prev_link = {"rtt": None, "age": None}
 rtts, ages, jits = [], [], []                           # özet için (ms)
+EMU = None                                              # twin_emu seri portu (--emu), uzaktan komut için
+CMD_OK = re.compile(r"[kl] [1-5]")                      # beyaz liste: kısa / uzun mod butonu basışı
+cmd_done = []                                           # Uno'ya yazıldı, sunucuya henüz bildirilmedi
+remote = {"t": 0}                                       # son uzaktan komutun zamanı (B satırını etiketlemek için)
 
 
 def next_seq():
@@ -189,19 +199,49 @@ def post(payload):
     if m is not None:
         m["sent_ms"] = now_ms()
         m["prev_rtt_ms"], m["prev_age_ms"] = prev_link["rtt"], prev_link["age"]
+    body = dict(payload)                                # komut alanları yalnız bu istekte (kuyruğa girmez)
+    done = cmd_done[:]
+    if EMU is not None:
+        body["want_cmds"] = True
+        if done:
+            body["cmd_done"] = done
     t0 = time.perf_counter()
     try:
-        r = requests.post(URL, json=payload, headers={"X-API-Key": API_KEY}, timeout=5)
+        r = requests.post(URL, json=body, headers={"X-API-Key": API_KEY}, timeout=5)
     except requests.RequestException:
         return None, 0, None, None
     rtt = round((time.perf_counter() - t0) * 1000)
     if r.status_code == 401:
         stats["unauthorized"] += 1
     try:
-        n = int(r.json().get("rows", 0)) if r.ok else 0
-    except ValueError:
-        n = 0
+        j = r.json() if r.ok else {}
+        n = int(j.get("rows", 0))
+    except (ValueError, AttributeError):
+        j, n = {}, 0
+    if r.ok:
+        del cmd_done[:len(done)]
+        run_cmds(j.get("cmds"))
     return r.status_code, n, rtt, now_ms()
+
+
+def run_cmds(cmds):
+    """Sunucudan gelen uzaktan komutlar: beyaz listeden geçeni Uno'ya yaz, numarasını bildirmek üzere sakla."""
+    if EMU is None or not isinstance(cmds, list):
+        return
+    for c in cmds[:5]:
+        try:
+            cid, cmd = int(c["id"]), str(c["cmd"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not CMD_OK.fullmatch(cmd):
+            stats["cmd_rejected"] += 1
+            print(f"\n[remote] rejected command #{cid}")
+            continue
+        EMU.write((cmd + "\n").encode())
+        remote["t"] = now_ms()
+        cmd_done.append(cid)
+        stats["cmd_run"] += 1
+        print(f"\n[remote] {cmd} -> twin_emu (#{cid})")
 
 
 def account(payload, code, n, rtt, ack, writer):
@@ -265,6 +305,8 @@ def sender(writer):
             if not spool_left:
                 SPOOL.unlink()
         if "meta" not in payload:
+            if EMU is not None and not spool_left:      # veri yok (ECU susuyor): yalnız komut yokla
+                post({})
             continue
         st = "fail"
         if not spool_left:                              # kuyruk boşalmadan yenisini gönderme (seq sırası)
@@ -338,6 +380,8 @@ def emu_reader(emu):
             continue
         name_on, name_off, expect, tmo = EV[ev]
         label = name_on if on or name_off is None else name_off
+        if now_ms() - remote["t"] < 3000:               # panelden gelen basış
+            label += " [remote]"
         now = now_ms()
         with lock:
             exp = expect if on else []
@@ -390,6 +434,8 @@ def summary():
           f"resent {stats['resent']}, rejected {stats['rejected']}, server short {stats['server_short']}"
           + (f", DX without D {stats['dx_orphan']}" if stats['dx_orphan'] else "")
           + (f", ECU pauses > 1 s {stats['ecu_pause']}" if stats['ecu_pause'] else ""))
+    if stats["cmd_run"] or stats["cmd_rejected"]:
+        print(f"  remote button commands: run {stats['cmd_run']}, rejected {stats['cmd_rejected']}")
     if rows + lost:
         print(f"  UART: missing {lost} ({100 * lost / (rows + lost):.3f} %), corrupt lines {stats['uart_bad']}")
     for name, v in (("upload RTT", rtts), ("end-to-end (UART rx -> server ack)", ages), ("UART jitter", jits)):
@@ -399,10 +445,12 @@ def summary():
 
 
 def main():
+    global EMU
     if not API_KEY:
         print("warning: no API key (set BMS_API_KEY or create tools/web/api_key.txt)")
     ser = serial.serial_for_url(PORT, BAUD, timeout=1)
     emu = serial.serial_for_url(EMU_PORT, BAUD, timeout=1) if EMU_PORT else None
+    EMU = emu
     if emu is not None:
         threading.Thread(target=emu_reader, args=(emu,), daemon=True).start()
         if EMU_INIT:                                    # Uno sıfırlandı: açılış (~2 s) bitince ayarları gönder

@@ -5,6 +5,7 @@
 // meta (isteğe bağlı, gateway.py): seq, sent_ms, rx_first, rx_last, uart_missing, uart_bad, jit_ms,
 // prev_rtt_ms, prev_age_ms, resent. seq <= en son kabul edilen seq ise tekrar oynatma: 409, hiçbir şey yazılmaz.
 // meta'sız istemci (esp_gateway) kabul edilir; link tablosuna yalnız sayılar yazılır.
+// want_cmds / cmd_done (isteğe bağlı): uzaktan komut kuyruğu (cmd.php), yanıtta "cmds".
 require __DIR__ . '/config.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(['error' => 'POST only'], 405);
@@ -15,8 +16,16 @@ if (!is_array($in)) out(['error' => 'bad json'], 400);
 $meta = is_array($in['meta'] ?? null) ? $in['meta'] : null;
 $iv = function ($k) use ($meta) { return isset($meta[$k]) && is_numeric($meta[$k]) ? (int)$meta[$k] : null; };
 $seq = $iv('seq');
+// uzaktan komut (cmd.php kuyruğu): want_cmds = gateway'de Uno bağlı, cmd_done = Uno'ya yazılan komut numaraları.
+// Yanıta "cmds":[{"id","cmd"}] eklenir. Yalnız bunları taşıyan istek (veri yokken yoklama) link tablosuna yazılmaz.
+$want = !empty($in['want_cmds']);
+$done = is_array($in['cmd_done'] ?? null) ? $in['cmd_done'] : [];
 
 $pdo = db();
+if (!isset($in['rows']) && !isset($in['events']) && !isset($in['runs']) && $meta === null) {
+    try { $cmds = cmd_exchange($pdo, $done, $want); } catch (Throwable $e) { out(['error' => 'db'], 500); }
+    out(['ok' => true, 'rows' => 0, 'cmds' => $cmds]);
+}
 $pdo->beginTransaction();
 try {
     if ($seq !== null) {
@@ -68,8 +77,13 @@ try {
                   $iv('resent') ?? 0]);
 
     $pdo->commit();
-    out(['ok' => true, 'rows' => $n]);
 } catch (Throwable $e) {
     $pdo->rollBack();
     out(['error' => 'db'], 500);
 }
+try {
+    $cmds = cmd_exchange($pdo, $done, $want);
+} catch (Throwable $e) {
+    $cmds = [];                                     // komut kuyruğu hatası veriyi reddettirmesin
+}
+out(['ok' => true, 'rows' => $n, 'cmds' => $cmds]);

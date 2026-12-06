@@ -258,6 +258,10 @@
   .ok::before { content:"✓"; color:var(--good); } .miss::before { content:"✕"; color:var(--critical); }
   .wait::before { content:"…"; color:var(--mut); } .wait { color:var(--fg2); }
   .conn b { color:var(--fg); font-weight:600; }
+  .rbtns { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0 0 12px; font-size:13px; }
+  .rbtns .btn { font-size:13px; padding:7px 12px; }       /* tablette parmakla basılabilir */
+  .rbtns .btn:disabled { opacity:.5; cursor:wait; }
+  #rstat { flex-basis:100%; min-height:1.2em; }
   /* ---- stres indeksi Ψ: alt indeks çubukları (0-1 ortak ölçek, ince çizgi = kriterin tavanı) */
   .psibar { height:14px; border-radius:7px; background:var(--grid); margin-top:12px; overflow:hidden; }
   .psibar div { height:100%; width:0; background:var(--fg2); border-radius:7px; transition:width .6s; }
@@ -384,6 +388,18 @@
   <section class="tile"><div class="sees" id="o_sees" style="margin:0;padding:0;border:0"></div></section>
   <section class="tile">
     <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Button tests <span class="muted">· cause pressed on the test bench → mode the ECU chose by itself</span></h3>
+    <!-- uzaktan buton (cmd.php -> gateway -> twin_emu): tezgâhtaki fiziksel basışla aynı; ECU'ya komut gitmez -->
+    <div class="rbtns" id="rbtns" hidden>
+      <span class="muted">Press remotely:</span>
+      <button class="btn" data-c="k 1" title="Service: clear faults, restart the ECU, drive">NORMAL</button>
+      <button class="btn" data-c="k 2" title="Fast charge into a full battery (press again to stop)">DERATE · charge</button>
+      <button class="btn" data-c="l 2" title="Cooling fault while driving (press again to repair)">DERATE · cooling</button>
+      <button class="btn" data-c="k 3" title="Temperature sensor cut (press again to repair)">LIMP</button>
+      <button class="btn" data-c="k 4" title="Measurement line cut (press again to repair)">STOP · line</button>
+      <button class="btn" data-c="l 4" title="Overheating pack (press again to remove the heat source)">STOP · overheat</button>
+      <button class="btn" data-c="k 5" title="Software hang: the ECU watchdog must reset it">WATCHDOG</button>
+      <span class="muted" id="rstat"></span>
+    </div>
     <table class="tests"><thead><tr><th>Time</th><th>Button (cause)</th><th>ECU reaction</th></tr></thead>
     <tbody id="tests"><tr><td colspan="3" class="muted">No button pressed yet</td></tr></tbody></table>
   </section>
@@ -1380,6 +1396,44 @@ async function tests() {
   } catch (e) {}
 }
 
+// uzaktan buton: cmd.php kuyruğa alır, gateway (--emu) ~1-2 s içinde twin_emu'ya yazar; basış tabloya
+// "[remote]" etiketiyle düşer. Anahtar (config.php CMD_KEY) bir kez sorulur, bu tarayıcıda saklanır.
+const CMD_STATE = { queued: 'waiting for the bench gateway…', sent: 'sent to the bench…', done: 'pressed on the bench',
+                    expired: 'not picked up (is the gateway running with --emu?)' };
+const cmdKey = () => { try { return localStorage.getItem('bms_cmd_key') || ''; } catch (e) { return ''; } };
+async function remoteStat() {
+  if (DEMO) return;
+  try {
+    const j = await (await fetch('data.php?q=cmds')).json();
+    $('rbtns').hidden = !j.remote;
+    const c = j.cmds?.[0];
+    if (!c) return;
+    const lab = $('rbtns').querySelector(`[data-c="${c.cmd}"]`)?.textContent ?? c.cmd;
+    const dt = c.done_ms ? ` in ${((c.done_ms - c.created_ms) / 1000).toFixed(1)} s` : '';
+    $('rstat').textContent = `Last: ${lab} — ${CMD_STATE[c.state] ?? c.state}${dt}`;
+  } catch (e) {}
+}
+$('rbtns').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-c]');
+  if (!b) return;
+  let key = cmdKey();
+  if (!key) {
+    key = (prompt('Remote test key (config.php CMD_KEY):') || '').trim();
+    if (!key) return;
+    try { localStorage.setItem('bms_cmd_key', key); } catch (e) {}
+  }
+  $('rbtns').querySelectorAll('button').forEach(x => x.disabled = true);
+  try {
+    const r = await fetch('cmd.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cmd-Key': key },
+                                       body: JSON.stringify({ cmd: b.dataset.c }) });
+    if (r.status === 401) { try { localStorage.removeItem('bms_cmd_key'); } catch (e) {} $('rstat').textContent = 'Wrong key, press again to re-enter it'; }
+    else if (r.status === 429) $('rstat').textContent = 'Busy: wait a moment between presses';
+    else if (!r.ok) $('rstat').textContent = `Not accepted (${r.status})`;
+    else { $('rstat').textContent = `${b.textContent} — ${CMD_STATE.queued}`; }
+  } catch (e) { $('rstat').textContent = 'Server not reachable'; }
+  setTimeout(() => $('rbtns').querySelectorAll('button').forEach(x => x.disabled = false), 2000);
+});
+
 // grafikler yalnız Technical details açıkken çizilir (Overview'da grafik yok)
 const drawEng = draw;
 draw = function () { if (!$('eng').hidden) drawEng(); };
@@ -1388,6 +1442,7 @@ try { const v = localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').quer
 setTimeout(() => document.body.classList.remove('boot'), 1200);
 (DEMO ? demoInit() : Promise.resolve()).then(() => { live(); runs(); link(); tests(); });
 setInterval(tests, 2000);
+remoteStat(); setInterval(remoteStat, 1000);
 setInterval(live, 1000);
 setInterval(fresh, 1000);
 setInterval(runs, 5000);

@@ -3,13 +3,14 @@ taklit eder, index.html'i sunar. Hosting olmadan uçtan uca deneme ve sunum yede
 
     python tools/web/mock_server.py [--port 8080] [--key test] [--db build/web/mock.sqlite]
     set BMS_URL=http://127.0.0.1:8080/api.php & set BMS_API_KEY=test & python tools/web/gateway.py COM9
-    tarayıcı: http://127.0.0.1:8080/
+    tarayıcı: http://127.0.0.1:8080/   (uzaktan buton anahtarı --cmd-key, varsayılan "test"; boş = kapalı)
 
 Şema ve yanıt biçimi schema.sql / api.php / data.php ile aynı (alan adları birebir).
 """
 import argparse
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -20,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8080)
 ap.add_argument("--key", default="test")
+ap.add_argument("--cmd-key", default="test")        # config.php CMD_KEY (panelin uzaktan buton anahtarı)
 ap.add_argument("--db", default=os.path.join(HERE, "..", "..", "build", "web", "mock.sqlite"))
 a = ap.parse_args()
 os.makedirs(os.path.dirname(os.path.abspath(a.db)), exist_ok=True)
@@ -50,6 +52,26 @@ def iv(m, k):
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+CMD_TTL_MS = 10000                                   # config.php CMD_TTL_MS ile aynı
+CMD_RE = re.compile(r"[kl] [1-5]")
+
+
+def cmd_exchange(done, want):                       # config.php cmd_exchange() ile aynı (lock altında çağrılır)
+    now = int(time.time() * 1000)
+    for i in (done or [])[:50]:
+        if isinstance(i, int):
+            db.execute("UPDATE commands SET state='done', done_ms=? WHERE id=? AND state='sent'", (now, i))
+    if not want:
+        db.commit()
+        return []
+    db.execute("UPDATE commands SET state='expired' WHERE state='queued' AND created_ms < ?", (now - CMD_TTL_MS,))
+    q = [dict(r) for r in db.execute("SELECT id, cmd FROM commands WHERE state='queued' ORDER BY id LIMIT 5")]
+    for c in q:
+        db.execute("UPDATE commands SET state='sent', sent_ms=? WHERE id=?", (now, c["id"]))
+    db.commit()
+    return q
+
+
 def pct(v, q):                                       # data.php pct() ile aynı
     v = sorted(x for x in v if x is not None)
     return int(v[min(len(v) - 1, int(round(q / 100 * (len(v) - 1))))]) if v else None
@@ -69,7 +91,10 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api.php":
+        path = urlparse(self.path).path
+        if path == "/cmd.php":
+            return self.cmd()
+        if path != "/api.php":
             return self.out({"error": "not found"}, 404)
         if self.headers.get("X-API-Key", "") != a.key:
             return self.out({"error": "unauthorized"}, 401)
@@ -79,6 +104,10 @@ class H(BaseHTTPRequestHandler):
             return self.out({"error": "bad json"}, 400)
         m = j.get("meta") if isinstance(j.get("meta"), dict) else {}
         seq = iv(m, "seq")
+        want, done = bool(j.get("want_cmds")), j.get("cmd_done") if isinstance(j.get("cmd_done"), list) else []
+        if not any(k in j for k in ("rows", "events", "runs", "meta")):      # yalnız komut yoklaması
+            with lock:
+                return self.out({"ok": True, "rows": 0, "cmds": cmd_exchange(done, want)})
         with lock:      # sıra api.php ile aynı: tekrar kontrolü -> başlayan senaryo -> satırlar -> olaylar -> bitenler -> link
             if seq is not None:
                 last = db.execute("SELECT MAX(seq) FROM link").fetchone()[0]
@@ -110,7 +139,31 @@ class H(BaseHTTPRequestHandler):
                         iv(m, "uart_missing"), iv(m, "uart_bad"), iv(m, "jit_ms"), iv(m, "prev_rtt_ms"),
                         iv(m, "prev_age_ms"), iv(m, "resent") or 0))
             db.commit()
-        self.out({"ok": True, "rows": len(j.get("rows", []))})
+            cmds = cmd_exchange(done, want)
+        self.out({"ok": True, "rows": len(j.get("rows", [])), "cmds": cmds})
+
+    def cmd(self):                                  # cmd.php ile aynı
+        if not a.cmd_key:
+            return self.out({"error": "remote commands disabled"}, 403)
+        if self.headers.get("X-Cmd-Key", "") != a.cmd_key:
+            return self.out({"error": "unauthorized"}, 401)
+        try:
+            c = str(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))).get("cmd", ""))
+        except (ValueError, AttributeError):
+            c = ""
+        if not CMD_RE.fullmatch(c):
+            return self.out({"error": "bad cmd"}, 400)
+        now = int(time.time() * 1000)
+        with lock:
+            db.execute("UPDATE commands SET state='expired' WHERE state='queued' AND created_ms < ?", (now - CMD_TTL_MS,))
+            queued = db.execute("SELECT COUNT(*) FROM commands WHERE state='queued'").fetchone()[0]
+            recent = db.execute("SELECT COUNT(*) FROM commands WHERE created_ms > ?", (now - 2000,)).fetchone()[0]
+            if queued >= 3 or recent > 0:
+                db.commit()
+                return self.out({"error": "busy"}, 429)
+            cur = db.execute("INSERT INTO commands (cmd, created_ms) VALUES (?, ?)", (c, now))
+            db.commit()
+        self.out({"ok": True, "id": cur.lastrowid})
 
     def do_GET(self):
         u = urlparse(self.path)
@@ -138,6 +191,9 @@ class H(BaseHTTPRequestHandler):
             return self.out({"rows": rows("SELECT t_ms,soc,soh,temp,i_allow,state,cause,ts,i_chg,i_meas,v_min,v_max FROM telemetry "
                                      "WHERE run_id=? ORDER BY t_ms", (i,)),
                              "events": rows("SELECT t_ms,code,detail FROM events WHERE run_id=? ORDER BY t_ms", (i,))})
+        if k == "cmds":
+            return self.out({"remote": bool(a.cmd_key),
+                             "cmds": rows("SELECT id,cmd,state,created_ms,sent_ms,done_ms FROM commands ORDER BY id DESC LIMIT 5")})
         if k == "tests":
             return self.out(rows("SELECT id,t_ms,code,detail,rx_at FROM events WHERE code IN ('BUTTON','REACTION') "
                                  "ORDER BY id DESC LIMIT 16"))

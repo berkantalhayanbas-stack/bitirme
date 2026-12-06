@@ -57,3 +57,15 @@ CREATE TABLE IF NOT EXISTS link (
   resent       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS link_srv ON link (srv_ms);
+
+-- Uzaktan test komutları (panel -> cmd.php -> kuyruk -> gateway -> twin_emu seri portu). Yalnız mod butonu
+-- basışı (cmd "k <1-5>" kısa, "l <1-5>" uzun): ECU'ya değil test düzeneğindeki ikize gider.
+-- state: queued (panelden geldi) -> sent (gateway'e verildi) -> done (gateway Uno'ya yazdı) | expired (CMD_TTL_MS içinde alınmadı)
+CREATE TABLE IF NOT EXISTS commands (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  cmd        TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,                        -- sunucu saati (Unix ms)
+  state      TEXT NOT NULL DEFAULT 'queued',
+  sent_ms    INTEGER, done_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS commands_state ON commands (state);

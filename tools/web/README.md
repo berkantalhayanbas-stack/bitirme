@@ -25,6 +25,15 @@ python tools/web/gateway.py COM9 --emu COM10
 - `--emu-init "y 88"`: Uno açılınca gönderilecek twin_emu komutları (`;` ile ayrılır). Örnek: ikizi gerçek paketin tahmini SOH'una (%88, `C:itirmeeri
 eal_pack_age.py`) ayarlamak; COM10 her açılışta Uno'yu sıfırladığı için `y` ayarı başka türlü kaybolur.
 
+## Uzaktan buton (panelden basış, 2026-12-06)
+Fiziksel mod butonlarının panelden basılan eşi. Akış: panel düğmesi → `cmd.php` (kuyruk, `commands` tablosu) → gateway'in bir sonraki `api.php` isteğinin yanıtı (`"cmds"`) → twin_emu seri portu (`k <1-5>` kısa, `l <1-5>` uzun basış) → Uno fiziksel basışla aynı kodu çalıştırır. Komut **ECU'ya gitmez**: ikiz arızayı uygular, ECU onu CAN ölçümlerinden kendisi bulur (gerçek araçtaki "üretici arka ucundan uzaktan test" yolunun karşılığı).
+- Gateway `--emu` ile çalışmalı (`gateway.py COM9 --emu COM10`). Her istekte `want_cmds` gönderir, veri yokken de 1 s'de bir yoklar. Uno'ya yazdığı komutun numarasını sonraki istekte `cmd_done` ile bildirir.
+- **Beyaz liste iki yerde:** `cmd.php` yalnız `^[kl] [1-5]$` kabul eder; gateway sunucudan gelen her komutu yeniden denetler, başka metni seri porta yazmaz.
+- **Anahtar:** `config.php` `CMD_KEY` (`make_upload.py` üretir, `tools/web/cmd_key.txt`, git dışı). Panel ilk basışta sorar, tarayıcıda saklar; yanlışsa siler. `API_KEY` tarayıcıya gitmez. `CMD_KEY` boşsa uzaktan komut kapalıdır ve düğmeler görünmez.
+- **Sınırlar:** en fazla 3 bekleyen komut, 2 s'de 1 komut (429); 10 s içinde gateway'e verilmeyen komut `expired` olur (bağlantı dönünce birikmiş basışlar uygulanmaz, `CMD_TTL_MS`).
+- Panelde "Button tests" kartının üstünde 7 düğme (NORMAL, DERATE şarj / soğutma, LIMP, STOP hat / aşırı ısınma, WATCHDOG) ve son komutun durumu (`data.php?q=cmds`: waiting / sent / pressed on the bench in x s / not picked up). Basış tabloya `[remote]` etiketiyle düşer; ECU tepki süresi Uno'nun `B,` satırından ölçülür (sunucu gecikmesi katılmaz). Kayıttan oynatmada (`?demo=1`) düğmeler gizlidir.
+- Yerel deneme (2026-12-06, mock sunucu + TCP üzerinden sahte Uno): yanlış anahtar 401, `c 1 0` 400, art arda basış 429; `l 4` gateway'e 0,33 s'de verildi, Uno'ya yazılıp onaylanması 1,4 s; gateway kapalıyken `k 5` 10 s sonra `expired`.
+
 ## PC: gateway
 ```
 pip install pyserial requests
@@ -59,6 +68,7 @@ Veritabanı kurulumu gerekmez. PHP ilk istekte SQLite dosyasını kendisi oluşt
 3. Kontrol: `https://hizlipdf.net/bitirmeprj/data.php?q=ping` -> `{"ok":true,...}`
    - `.htaccess`, sitenin `.php` uzantısını kaldıran 301 yönlendirmesini bu klasörde kapatır (301, POST'u GET'e çevirir).
    - `config.php`, `config.sample.php` ve `schema.sql` dosyalarına dışarıdan erişim kapalıdır.
+   - Uzaktan buton için `cmd.php` de pakettedir; `config.php` `CMD_KEY` ve `cmd_exchange()` içerdiği için eski `config.php` ile çalışmaz: paketi `make_upload.py` ile yeniden üret.
 
 ## Yerel deneme (hosting olmadan, sunum yedeği)
 ```
