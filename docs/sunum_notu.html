@@ -72,6 +72,7 @@
   <li><code>emu v 100</code>: ısınma hızlı (1,17 °C/s)</li>
   <li><code>emu m 3</code> park · <code>emu m 0</code> sürüş</li>
   <li><code>emu y 85</code>: ikizi yaşlandır (SOH %85)</li>
+  <li>Tüm komutlar ve sunum akışı: <b>sayfa 3</b></li>
 </ul>
 </div>
 </div>
@@ -133,6 +134,52 @@
   <tr><td>per-batch log</td><td>Paket paket ölçümlerin CSV dosyası (tez figürü için).</td></tr>
   <tr><td>Terminate batch job (Y/N)?</td><td>Windows'un sorusu: <b>Y</b> pencereyi kapatır.</td></tr>
 </table>
+</div>
+
+<!-- Sayfa 3: komutla sürüş ve test (twin_emu.ino serialCommands ile birebir) -->
+<div class="p2">
+<h1>Komutla sürüş ve test</h1>
+<div class="sub">Pencereye <code>emu</code> + komut yazıp Enter. Butonlar hazır senaryoları başlatır; komutlarla sürücü ve test mühendisi sensin: BMS'in neye nasıl tepki verdiğini adım adım gösterirsin. ECU hiçbir komutu bilmez, yalnız CAN'dan gelen ölçümü görür.</div>
+
+<h2>Sürüş</h2>
+<table>
+  <tr><th style="width:18%">Komut</th><th>Ne yapar</th><th style="width:36%">Panelde ne görülür</th></tr>
+  <tr><td><code>emu m 0</code></td><td>Hazır sürüş çevrimi (şehir + yol, hızlanma/frenleme)</td><td>Akım −30…+87 A arası gidip gelir; eksi = rejeneratif fren</td></tr>
+  <tr><td><code>emu p 60</code></td><td>Pedal %60 (0-100), pedal moduna kendiliğinden geçer</td><td>Akım ECU sınırında (87,3 A = 1,5C) kırpılır: BMS gücü sınırlar. Tc ~1,6 °C/dk ısınır</td></tr>
+  <tr><td><code>emu p 0</code></td><td>Pedalı bırak</td><td>Araç yavaşlar, akım düşer</td></tr>
+  <tr><td><code>emu m 2</code></td><td>Araç durur, 0,7C (40,7 A) şarj talebi</td><td>Akım eksi; SOC yüksekse ECU şarj iznini kısar (DERATE)</td></tr>
+  <tr><td><code>emu m 3</code></td><td>Park, 0 A</td><td>Dengeleme yalnız parkta ve şarjda çalışır</td></tr>
+</table>
+
+<h2>Paketin durumunu değiştir</h2>
+<table>
+  <tr><th style="width:18%">Komut</th><th>Ne yapar</th><th style="width:36%">Beklenen ECU tepkisi</th></tr>
+  <tr><td><code>emu s 90</code></td><td>İkizin SOC'u %90 (0-100). ECU bilmez, gerilimden kendisi bulur</td><td>ECU SOC tahmini birkaç dakikada yaklaşır; <code>m 2</code> ile şarj kısılır</td></tr>
+  <tr><td><code>emu y 80</code></td><td>Yaşlı paket: kapasite ×0,80, direnç ×1,26 (50-100)</td><td>ECU direnç artışını (k_R) birkaç dakikada bulur; "Battery health" kartı</td></tr>
+  <tr><td><code>emu h 1</code></td><td>Sıcak gün: ortam +15 °C (<code>h 0</code> kapatır)</td><td>Paket daha çabuk ısınır, termal sınırlar daha erken gelir</td></tr>
+  <tr><td><code>emu a 35</code></td><td>Ortam sıcaklığını 35 °C'ye sabitle (<code>a 99</code> kaldırır)</td><td>Soğutma etkisi azalır</td></tr>
+  <tr><td><code>emu t 40</code></td><td>Paket sıcaklığını 0,5 °C/örnek rampayla 40 °C'ye götür (−19…69)</td><td>Hızlı ve kaynağı belirsiz ısınma: ECU bunu anomali sayıp LIMP'e alabilir</td></tr>
+</table>
+
+<h2>Arızalar (butonların komut karşılığı)</h2>
+<table>
+  <tr><th style="width:18%">Komut</th><th>Ne yapar</th><th style="width:36%">Beklenen ECU tepkisi</th></tr>
+  <tr><td><code>emu f 1</code></td><td>Soğutma arızası (= sarı uzun), <code>f 0</code> kaldırır</td><td>Yük altında ~105 s sonra DERATE (ECU açılışından ilk 120 s alarm kapalı)</td></tr>
+  <tr><td><code>emu i 1</code></td><td>Aşırı ısınma (= kırmızı uzun), <code>i 0</code> soğutur</td><td>Anomali LIMP ~8 s, 60 °C'de SAFE</td></tr>
+  <tr><td><code>emu v 100</code></td><td>Arıza şiddeti (0-100; pot yerine)</td><td>Isınma 1,17 °C/s, soğutma direnci ×8</td></tr>
+  <tr><td><code>emu k 1</code>…<code>5</code></td><td>Kısa basış: 1 yeşil, 2 sarı, 3 mavi, 4 kırmızı, 5 beyaz</td><td>Sayfa 1'deki tablo</td></tr>
+  <tr><td><code>emu c 1 0</code></td><td>ECU'ya CAN komutu 0x01: korumalı yeniden başlatma</td><td>ECU yeniden açılır (yalnız akım ~0 iken)</td></tr>
+</table>
+
+<h2>Önerilen sunum akışı (~10 dk)</h2>
+<ol>
+  <li><code>emu m 0</code>: normal sürüş. Panelde akımın eksiye inmesi = rejeneratif fren; ECU SOC tahmini ikizi izler.</li>
+  <li><code>emu p 60</code>: sürücü fazla güç ister, BMS 87,3 A'da keser. "Sınır sürücüye değil bataryaya göre."</li>
+  <li><b>Kırmızı uzun</b> (sürüş sürerken): gizli ısı → anomali LIMP → 60 °C SAFE, kontaktör açılır. Kademeli tepkiyi panelde göster.</li>
+  <li><b>Yeşil</b>: servis, NORMAL'e dönüş.</li>
+  <li><code>emu y 80</code> + <code>emu m 0</code>: yaşlı paket; ECU direnç artışını kendisi fark eder.</li>
+  <li>Soru-cevap sırasında mavi / kırmızı kısa / beyaz ile anlık tepkiler.</li>
+</ol>
 </div>
 
 </body>
