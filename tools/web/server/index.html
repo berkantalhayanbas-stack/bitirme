@@ -415,15 +415,21 @@
   #eng .card { border:0; border-radius:12px; padding:14px 16px; background:var(--card); }
   #eng h2 { font-size:13px; font-weight:500; color:var(--fg2); margin-bottom:12px; }
   #eng h2 small { color:var(--mut); }
-  .stat { background:var(--card) !important; color:var(--fg) !important; border:0; border-radius:12px; padding:12px 14px 12px;
-          box-shadow:inset 3px 0 0 transparent; }
-  .stat h4 { font-weight:500; color:var(--mut); opacity:1; }
+  /* kutu rengi (--sb, eski paletten) zeminde soluk ton + çizgi grafikte; sayı beyaz. Eşikte durum rengi belirginleşir */
+  .stat { background:linear-gradient(160deg, color-mix(in srgb, var(--sb) 30%, var(--card)) 0%,
+                                             color-mix(in srgb, var(--sb) 12%, var(--card)) 100%) !important;
+          color:var(--fg) !important; border:0; border-radius:12px; padding:12px 14px 12px;
+          box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--sb) 22%, transparent); }
+  .stat h4 { font-weight:500; color:color-mix(in srgb, var(--sb) 45%, var(--fg2)); opacity:1; }
   .stat b { font-weight:300; }
-  .stat b small { color:var(--mut); opacity:1; }
-  .stat svg path { stroke:var(--fg2); stroke-opacity:.5; fill:var(--fg2); fill-opacity:.06; }
-  .stat.lv2 { box-shadow:inset 3px 0 0 var(--warning); } .stat.lv2 b { color:var(--warning); }
-  .stat.lv3 { box-shadow:inset 3px 0 0 var(--serious); } .stat.lv3 b { color:var(--serious); }
-  .stat.lv4 { box-shadow:inset 3px 0 0 var(--critical); } .stat.lv4 b { color:var(--critical); }
+  .stat b small { color:var(--fg2); opacity:1; }
+  .stat svg path { stroke:color-mix(in srgb, var(--sb) 75%, var(--fg)); stroke-opacity:.8;
+                   fill:var(--sb); fill-opacity:.18; }
+  .stat.lv1 { --sb:var(--good); } .stat.lv0 { --sb:var(--axis); }
+  .stat.lv2 { --sb:var(--warning); } .stat.lv2 b { color:var(--warning); }
+  .stat.lv3 { --sb:var(--serious); } .stat.lv3 b { color:var(--serious); }
+  .stat.lv4 { --sb:var(--critical); } .stat.lv4 b { color:var(--critical); }
+  .stat.lv2, .stat.lv3, .stat.lv4 { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--sb) 55%, transparent); }
   .strip { height:14px; border-radius:7px; opacity:.85; }
   table.evt td.sev { background:none !important; color:var(--fg2) !important; font-weight:500; padding-left:4px; }
   table.evt td.sev::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:8px;
