@@ -290,6 +290,65 @@
   .boot #ov > :nth-child(2) { animation-delay:.06s; } .boot #ov > :nth-child(3) { animation-delay:.12s; }
   .boot #ov > :nth-child(4) { animation-delay:.18s; } .boot #ov > :nth-child(n+5) { animation-delay:.24s; }
   @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+  /* ==== sade görünüm katmanı (2026-12-06): Polestar gösterge ekranı + Rivian renk kuralı örnek alındı.
+     Parlama/gradyan yok, kart çerçevesi yerine boşluk ve hafif yüzey, ince büyük rakamlar, tek vurgu rengi;
+     renk yalnız anlam taşır (durum, uyarı). Geri almak için bu blok silinir. */
+  :root { --page:#07080a; --card:#0e1013; --card2:#14171b; --ring:rgba(255,255,255,.05); --grid:#1f2328;
+          --acc:#7cc4e8; --glass:rgba(7,8,10,.82); --shadow:none; }
+  :root[data-theme="light"] { --page:#f6f6f4; --card:#ffffff; --card2:#f1f1ee; --ring:rgba(0,0,0,.06); --shadow:none; }
+  body { font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  header { border-bottom-color:transparent; }
+  h1 { font-weight:500; letter-spacing:0; }
+  h1 svg { color:var(--fg2); }
+  #ov { gap:18px; padding-top:18px; }
+  /* durum bandı: düz yüzey, solda ince durum çizgisi; gradyan ve parlayan simge yok */
+  .band { border:0; padding:16px 20px; border-radius:12px; }
+  .band::before { display:none; }
+  .band::after { width:3px; }
+  .band .ico { width:28px; height:28px; font-size:14px; box-shadow:none; }
+  .band b { font-size:18px; font-weight:500; }
+  .band span#b_text { font-size:13px; }
+  .band.pulse { animation:none; }
+  /* gösterge kümesi: çerçevesiz, düz zemin; ince yaylar, parlama yok */
+  .cluster { border:0; border-radius:16px; background:var(--card); padding:28px 24px 22px; }
+  .gauge .trk, .gauge .val { stroke-width:7; }
+  .gauge .val, .gauge .val.chg { filter:none; }
+  .gauge .lim { stroke-width:2; }
+  .gbig { font-weight:300; letter-spacing:-1px; }
+  .gbig small, .speed small { font-weight:400; color:var(--mut); }
+  .glab { font-size:12px; letter-spacing:.04em; text-transform:none; color:var(--mut); }
+  .speed { font-weight:200; letter-spacing:-3px; }
+  .ready { display:none; }                          /* bantla aynı bilgi */
+  .gear span.on { text-shadow:none; color:var(--fg); }
+  .gear { font-weight:500; color:var(--grid); }
+  .car .lamp.on { filter:none; }
+  .car .body { stroke:var(--grid); }
+  .tell { border:0; background:none; font-weight:500; padding:2px 6px; }
+  .tell.t-ok, .tell.t-info { color:var(--fg2); }
+  .tell.t-off { opacity:.4; }
+  /* kartlar: çerçevesiz yüzey, sakin başlık (büyük harf/simge yok), tek satırlık açıklama ağırlığı */
+  .tile { border:0; border-radius:14px; padding:20px 22px; }
+  .tile h3 { font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--mut); margin-bottom:10px; }
+  .tile h3 svg { display:none; }
+  .big { font-weight:300; font-size:46px; letter-spacing:-1px; }
+  .big small { color:var(--mut); font-weight:400; }
+  .cap { font-size:12.5px; color:var(--mut); line-height:1.45; }
+  .cap b { color:var(--fg2); font-weight:500; }
+  #o_cyc, #o_learn { display:none; }               /* ayrıntı Technical details'te */
+  .tscale { height:6px; border-radius:3px; margin-top:16px; }
+  .tscale .mk { top:-5px; height:16px; width:2px; box-shadow:none; }
+  .psibar { height:6px; border-radius:3px; margin-top:16px; }
+  .psibar div { border-radius:3px; background:var(--fg2); }
+  .sees { border-top:0; padding-top:0; }
+  ul.alerts li, th, td { border-bottom-color:var(--ring); }
+  ul.alerts { font-size:13.5px; }
+  .conn { font-size:13.5px; }
+  .tabs { background:none; border:0; }
+  .tabs button[aria-selected="true"] { background:var(--card2); box-shadow:none; }
+  .seg, .btn { border-color:var(--ring); }
+  .demobar .tag { background:none; color:var(--acc); padding:0; letter-spacing:.08em; }
+  :root[data-theme="light"] .demobar .tag { color:var(--acc); }
 </style>
 </head>
 <body class="boot">
