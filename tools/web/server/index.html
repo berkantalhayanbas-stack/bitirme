@@ -408,6 +408,37 @@
   #ov .tell.t-ok, #ov .tell.t-info { color:var(--fg2); }
   #ov .tell.t-warn { color:var(--warning); } #ov .tell.t-bad { color:var(--critical); }
 
+  /* ---- Technical details: sakin görünüm (2026-12-07). Dolu renkli kutular yerine yüzey; renk yalnız eşik aşılınca
+     sayıda ve ince sol çizgide. Olaylarda renkli blok yerine nokta. Başlıklar sakin. */
+  #eng { --sb:var(--axis); }
+  #eng .grid { gap:12px; padding:0 16px 16px; }
+  #eng .card { border:0; border-radius:12px; padding:14px 16px; background:var(--card); }
+  #eng h2 { font-size:13px; font-weight:500; color:var(--fg2); margin-bottom:12px; }
+  #eng h2 small { color:var(--mut); }
+  .stat { background:var(--card) !important; color:var(--fg) !important; border:0; border-radius:12px; padding:12px 14px 12px;
+          box-shadow:inset 3px 0 0 transparent; }
+  .stat h4 { font-weight:500; color:var(--mut); opacity:1; }
+  .stat b { font-weight:300; }
+  .stat b small { color:var(--mut); opacity:1; }
+  .stat svg path { stroke:var(--fg2); stroke-opacity:.5; fill:var(--fg2); fill-opacity:.06; }
+  .stat.lv2 { box-shadow:inset 3px 0 0 var(--warning); } .stat.lv2 b { color:var(--warning); }
+  .stat.lv3 { box-shadow:inset 3px 0 0 var(--serious); } .stat.lv3 b { color:var(--serious); }
+  .stat.lv4 { box-shadow:inset 3px 0 0 var(--critical); } .stat.lv4 b { color:var(--critical); }
+  .strip { height:14px; border-radius:7px; opacity:.85; }
+  table.evt td.sev { background:none !important; color:var(--fg2) !important; font-weight:500; padding-left:4px; }
+  table.evt td.sev::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:8px;
+                             vertical-align:1px; background:var(--axis); }
+  table.evt td.sev.v1::before { background:var(--good); } table.evt td.sev.v2::before { background:var(--warning); }
+  table.evt td.sev.v3::before { background:var(--serious); } table.evt td.sev.v4::before { background:var(--critical); }
+  #eng th { font-weight:500; color:var(--mut); }
+  #eng td { border-bottom-color:var(--ring); }
+  .crit { color:var(--fg2); }
+  .crit .tr, .psibar { background:var(--grid); }
+  details.more > summary { font-weight:500; color:var(--fg2); }
+  #eng .kpi b { font-weight:400; }
+  #eng .kpi span { color:var(--mut); }
+  #eng .toolbar .badge { font-weight:600; font-size:12.5px; padding:4px 10px; border-radius:999px; }
+
   /* ---- açılış / kapanış animasyonu */
   @keyframes segSweep { 0% { background:transparent; } 35% { background:var(--fg); border-color:var(--fg);
                         box-shadow:0 0 12px color-mix(in srgb, var(--fg) 45%, transparent); } 100% { background:transparent; } }
@@ -574,7 +605,8 @@
   <!-- eşikte renklenen kutular: renk yalnız eşiği bir BMS kuralına bağlı olanlarda (sıcaklık 45/55/60 = DERATE/LIMP/SAFE,
        güç sınırı = durum, CAN hata sayacı 128 = error passive); diğerleri nötr seri renginde -->
   <div class="wide stats" id="stats"></div>
-  <div class="card wide"><h2 title="coloured zones = BMS thresholds">Gauges </h2><div class="gauges" id="gauges"></div></div>
+  <!-- yarım daire göstergeler üstteki sayı kutularını tekrar ediyordu: gizli (kod çalışır, gerekirse hidden kaldırılır) -->
+  <div class="card wide" hidden><h2 title="coloured zones = BMS thresholds">Gauges </h2><div class="gauges" id="gauges"></div></div>
   <!-- tüm ham değerler: çoğu yukarıdaki kutularda, varsayılan kapalı -->
   <details class="card wide more"><summary>All live values <small id="kpi_t"></small></summary>
     <div class="kpis" style="padding:0 14px 12px">
