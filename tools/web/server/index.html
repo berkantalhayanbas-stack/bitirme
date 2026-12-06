@@ -366,8 +366,12 @@
       <p class="cap" id="o_learn">&nbsp;</p>
     </section>
     <section class="tile">
-      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/></svg>Battery stress</h3>
-      <div class="big"><span id="o_psi">—</span><small id="o_psi_u">%</small></div>
+      <!-- stres iki ölçülebilir büyüklüğe ayrıldı (2026-12-06): aşınma hızı (Kirkaldy M50T verisine oturan yaşlanma
+           modeli, R_cyc / R_cal) ve ısı nedeniyle güç kesintisi (Ψ_P, I_allow'da doğrudan görülür). Birleşik Ψ
+           birimsiz olduğu için yalnız Technical details'te -->
+      <h3 title="Wear: ageing model fitted on 40 real LG M50T cells (Kirkaldy 2024), leave-one-condition-out error ~3.5 %. Heat cut: share of the drive current the BMS removes because of temperature, rise rate or cooling (Ψ_P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/></svg>Battery wear</h3>
+      <div class="big"><span id="o_psi">—</span><small id="o_psi_u">× normal</small></div>
+      <p class="cap" id="o_wear_cap">&nbsp;</p>
       <div class="psibar" aria-hidden="true"><div id="o_psibar"></div></div>
       <p class="cap" id="o_psi_cap">&nbsp;</p>
     </section>
@@ -441,7 +445,7 @@
   </div>
 
   <div class="card wide">
-    <h2 title="Ψ = 1 − Π(1 − Ψ_i), the combined load of all conditions; I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits">Stress index Ψ </h2>
+    <h2 title="Internal decision variable of the ECU, not a measured quantity (the Overview shows wear rate and heat cut instead). Ψ = 1 − Π(1 − Ψ_i), the combined load of all conditions; I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits">Stress index Ψ </h2>
     <div class="grid" style="padding:0">
       <div>
         <div id="crits"></div>
@@ -988,7 +992,8 @@ function fresh() {
                 $('b_text').textContent = 'The values below are the last ones received.';
                 // ECU susuyor (watchdog'suz sonsuz döngü, kablo, gateway): stres hiç bilinmiyor
                 $('o_psi').textContent = '?'; $('o_psi_u').hidden = true; $('o_psibar').style.width = '0%'; $('o_psibar').parentElement.classList.add('hatch');
-                $('o_psi_cap').textContent = 'Unknown: no data from the battery controller.';
+                $('o_wear_cap').textContent = 'Unknown: no data from the battery controller.';
+                $('o_psi_cap').textContent = 'Power cut for heat: unknown';
                 $('o_sees').innerHTML = '<b>What the BMS can see</b><span class="miss">Controller <small>silent: stopped, ' +
                                         'disconnected or the gateway is down</small></span>'; }
 }
@@ -1307,28 +1312,30 @@ function overview(x) {
     : x.rest_s > 0 && x.rest_s < REST_S ? `Resting ${Math.floor(x.rest_s / 60)} of ${REST_S / 60} min: a capacity reading is taken at ${REST_S / 60} min`
     : x.soh_n === 0 ? 'Not measured yet: assumed new. Learns between two rests (≥ 30 % charge difference)'
     : `Learned from ${x.soh_n} measurement${x.soh_n > 1 ? 's' : ''}, last ${f(x.soh_ratio, 1)} % · stored in the ECU`;
-  // stres indeksi Ψ: sade dille baskın kriter; durum renkleri yalnız durum için, çubuk nötr
-  // girişi kaybolan kriter varsa "stres yok" denmez: değer alt sınır, hat kopuksa hiç bilinmiyor
-  const ps = x.psi_s, allUnk = s.bad.link;
-  $('o_psi').textContent = ps == null ? '—' : allUnk ? '?' : (s.unk ? '≥ ' : '') + f(100 * ps, 0);
-  $('o_psi_u').hidden = allUnk;
-  $('o_psibar').style.width = allUnk ? '0%' : pct(ps ?? 0, 1);
-  $('o_psibar').parentElement.classList.toggle('hatch', s.unk);
-  const main = x.psi_dom ? CRIT[x.psi_dom - 1][3] : null;
-  const lost = CRIT.filter(([k]) => s.crit[k]?.k === 'unk').map(([, , , t]) => t);
-  $('o_psi_cap').textContent = ps == null ? 'Needs wide telemetry'
-    : allUnk ? 'Unknown: the BMS is not receiving measurements, so it cannot tell how stressed the battery is.'
-    : s.unk ? `Cannot be fully assessed: the BMS cannot see ${lost.join(' or ')}. ` +
-              (main ? `Known part mainly from ${main}. ` : '') + 'Power is limited because of what it cannot see, not because of measured stress.'
-    : !main ? (st >= 3 ? 'No battery stress: power is limited by a protection rule, not by stress on the cells.'
-                       : 'No stress: nothing is limiting the battery.')
-    : `Mainly from ${main}. ` + (st >= 3 ? 'Limp-home rules apply now.'
-       : (x.psi_p ?? 0) > 0 ? `It lowers the power limit by ${f(100 * x.psi_p, 0)} %.`
-       : CRIT[x.psi_dom - 1][0] === 'psi_a'
-         ? ((x.r_cal ?? 0) >= 4 && Math.abs(x.i_meas ?? 0) < 2
-            ? 'Parked hot or nearly full: the cells age faster. Tip: charge to about 80 % or park in the shade.'
-            : 'Charging may be slowed to protect the cells; driving power is not limited.')
-       : 'For information: it does not limit power.');
+  // aşınma hızı: araç akım çekiyorsa çevrim yaşlanması (R_cyc, ref. 0,5C sürekli kullanım, 25 °C, orta SOC),
+  // dururken takvim yaşlanması (R_cal, ref. %50 SOC'de 25 °C bekleme). İki referans farklı: toplanmaz.
+  // Isı kesintisi: Ψ_P (sıcaklık, ısınma hızı, soğutma) = deşarj akımından kesilen pay; girişi yoksa bilinmiyor
+  // hareket: araç hızı (akım çevrimde sıfırdan geçer, görünüm titremesin) ya da duran araçta şarj akımı
+  const allUnk = s.bad.link, moving = (x.v_kmh ?? 0) > 1 || Math.abs(x.i_meas ?? 0) >= 2 && x.v_kmh == null || (x.i_meas ?? 0) <= -2;
+  const wr = moving ? x.r_cyc : x.r_cal;
+  // çevrim referansı laboratuvarın en sert koşulu (tam derinlik, 0,5C): sığ sürüş döngüleri tipik ×0,1-0,5
+  const wTxt = moving ? (r => r < 0.3 ? 'gentle' : r <= 1 ? 'moderate' : r <= 3 ? 'heavy' : 'very heavy')
+                      : (r => r <= 1.5 ? 'normal' : r <= 4 ? 'faster than normal' : 'much faster than normal');
+  $('o_psi').textContent = wr == null ? '—' : allUnk ? '?' : f(wr, wr < 10 ? 1 : 0);
+  $('o_psi_u').hidden = allUnk || wr == null;
+  $('o_wear_cap').textContent = wr == null ? 'Needs wide telemetry'
+    : allUnk ? 'Unknown: the BMS is not receiving measurements.'
+    : x.t_ms < SETTLE_MS ? 'Settling after start-up: the charge estimate is still converging.'
+    : moving ? `Driving / charging wear: ${wTxt(wr)} (× 1 = full-depth cycling at 0.5C, 25 °C, the harshest lab test)`
+             : `Parked ageing: ${wTxt(wr)} (× 1 = resting at 50 % charge, 25 °C)` +
+               (wr >= 4 ? '. Tip: charge to about 80 % or park in the shade.' : '');
+  const pp = x.psi_p, ppUnk = allUnk || s.crit.psi_t?.k === 'unk';
+  $('o_psibar').style.width = ppUnk ? '0%' : pct(pp ?? 0, 1);
+  $('o_psibar').parentElement.classList.toggle('hatch', ppUnk);
+  $('o_psi_cap').textContent = pp == null ? 'Power cut for heat: —'
+    : ppUnk ? 'Power cut for heat: unknown, the temperature input is lost (protection rules limit power instead)'
+    : `Power cut for heat: ${f(100 * pp, 0)} %` + (pp > 0 ? ` (drive limit ${f(x.i_allow, 0)} A)` : ' · no thermal limit active') +
+      (st >= 3 ? ' · limp-home / stop rules apply now' : '');
   $('o_sees').innerHTML = seesHtml(s, x);
 }
 
