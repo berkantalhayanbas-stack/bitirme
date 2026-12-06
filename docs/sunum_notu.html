@@ -23,6 +23,10 @@
   .cols { display: flex; gap: 6mm; }
   .cols > div { flex: 1; }
   .box { border: 1.5px solid #333; padding: 2mm 3mm; margin-top: 2mm; }
+  .p2 { break-before: page; font-size: 8.8pt; line-height: 1.22; }
+  .p2 h2 { margin: 3mm 0 1.2mm; }
+  .p2 th, .p2 td { padding: 0.9mm 1.6mm; }
+  .p2 code { font-size: 8.4pt; }
 </style>
 </head>
 <body>
@@ -81,6 +85,55 @@
 </ul>
 
 <div class="box"><b>Ana mesaj:</b> ECU senaryoyu bilmez; yalnız CAN'dan gelen ölçümleri görür ve kararı (NORMAL / DERATE / LIMP / SAFE) kendisi verir. Butonlar sadece ikizdeki fiziksel arızayı başlatır.</div>
+
+<!-- Sayfa 2: gateway penceresindeki satırlar -->
+<div class="p2">
+<h1>PowerShell penceresinde ne yazıyor?</h1>
+<div class="sub">Pencere = PC'deki köprü (gateway): ECU'nun seri çıktısını okur, saniyede bir paket halinde web sunucusuna gönderir. Ölçüm değerleri (SOC, akım, sıcaklık) pencerede değil paneldedir; pencere <b>bağlantının sağlığını</b> gösterir.</div>
+
+<h2>Açılışta</h2>
+<table>
+  <tr><th style="width:38%">Satır</th><th>Anlamı</th></tr>
+  <tr><td><code>== ECU (Nucleo): COM9 twin (Uno): COM11</code></td><td>Kartlar bulundu. COM numarası USB girişine göre değişebilir, önemli değil.</td></tr>
+  <tr><td><code>COM9 -&gt; https://.../api.php ... log ...</code></td><td>ECU'nun portu, verinin gittiği sunucu adresi ve oturum kaydının dosyası (<code>build\web\log_*.txt</code>).</td></tr>
+  <tr><td><code>== ECU reset over SWD</code></td><td>ECU ST-LINK üzerinden yeniden başlatıldı (Uno açılırken ECU SAFE'e düşmüştü). ~15 s sonra panelde NORMAL.</td></tr>
+  <tr><td><code>== Bench ready</code></td><td>Hazır. Bundan sonra pencereye komut yazılabilir.</td></tr>
+</table>
+
+<h2>Sürekli güncellenen durum satırı (saniyede bir)</h2>
+<table>
+  <tr><th style="width:22%">Alan</th><th>Anlamı</th><th style="width:22%">Olması gereken</th></tr>
+  <tr><td class="t">rows sent</td><td>Sunucuya ulaşan ölçüm satırı sayısı. ECU saniyede 10 satır (her 0,1 s'lik adım için bir <code>D</code> satırı) üretir.</td><td>Saniyede ~10 artar</td></tr>
+  <tr><td class="t">events/runs</td><td>Gönderilen olay sayısı: mod değişimi (NORMAL→LIMP...), açılış, kontaktör, buton basışı, tepki süresi.</td><td>Basışlarda artar</td></tr>
+  <tr><td class="t">spooled</td><td>İnternet yokken diske bekletilen satır. Bağlantı gelince otomatik gönderilir, kaybolmaz.</td><td>0</td></tr>
+  <tr><td class="t">resent</td><td>Kuyruktan sonradan gönderilen satır.</td><td>0 (kesinti olduysa &gt; 0)</td></tr>
+  <tr><td class="t">uart missing</td><td>ECU→PC seri hattında atlanan satır (ECU zaman damgasındaki boşluktan sayılır).</td><td>0</td></tr>
+  <tr><td class="t">bad</td><td>Bozuk gelen (okunamayan) satır.</td><td>0</td></tr>
+  <tr><td class="t">rtt</td><td>Son paketin sunucuya gidip onayın dönme süresi (round-trip time).</td><td>~100-150 ms; ara sıra 1 s normal</td></tr>
+  <tr><td class="t">other lines</td><td>ECU'nun ölçüm dışı satırları (saniyelik rapor, açılış mesajı). Sadece kayıt dosyasına yazılır.</td><td>Saniyede ~1 artar</td></tr>
+  <tr><td class="t">UNAUTHORIZED</td><td>Sunucu API anahtarını kabul etmedi; veri gitmiyor.</td><td>Hiç görünmemeli</td></tr>
+</table>
+
+<h2>Butona basınca</h2>
+<table>
+  <tr><td style="width:38%"><code>[button] LIMP: temperature sensor cut</code></td><td>Uno'da hangi arızanın başlatıldığı (ya da kaldırıldığı).</td></tr>
+  <tr><td><code>[reaction] ... -&gt; LIMP-HOME in 0.0 s</code></td><td>ECU'nun beklenen moda geçme süresi; panelde "Button tests" kartına da düşer. ECU 60 s içinde geçmezse panelde "no ... within 60 s" olayı çıkar.</td></tr>
+  <tr><td><code>bad command</code> (Uno)</td><td>Uno komutu tanımadı (ör. rakam bir ile yazılmış uzun basış; doğrusu küçük L harfi). Kayıt dosyasında görünür.</td></tr>
+</table>
+
+<h2>Ctrl+C ile kapanırken: bağlantı kalitesi özeti</h2>
+<table>
+  <tr><th style="width:30%">Satır</th><th>Anlamı (6 Aralık örneği)</th></tr>
+  <tr><td>D rows parsed / delivered</td><td>ECU'dan okunan ve sunucuya ulaşan satır (5915 / 5911; aradaki 4 = Ctrl+C anında gönderilmeyen son paket).</td></tr>
+  <tr><td>spooled / resent / rejected / server short</td><td>Kuyruğa alınan / sonradan gönderilen / sunucunun reddettiği (ör. tekrar oynatma) / sunucunun eksik kaydettiği. Hepsi 0 olmalı.</td></tr>
+  <tr><td>UART missing, corrupt</td><td>Seri hatta kayıp ve bozuk satır yüzdesi (0 %).</td></tr>
+  <tr><td>upload RTT</td><td>Sunucuya gidiş-dönüş: p50 = ortanca (107 ms), p95 = isteklerin %95'i bunun altında (143 ms), max = en kötü tek değer.</td></tr>
+  <tr><td>end-to-end</td><td>Satırın ECU'dan gelişinden sunucunun onayına kadar (~1,2 s). ~1 s'si bilerek yapılan saniyelik paketleme, ~0,1 s'si ağ.</td></tr>
+  <tr><td>UART jitter</td><td>Satırların PC'ye geliş zamanındaki dalgalanma (ortanca 2 ms): seri hat düzenli.</td></tr>
+  <tr><td>per-batch log</td><td>Paket paket ölçümlerin CSV dosyası (tez figürü için).</td></tr>
+  <tr><td>Terminate batch job (Y/N)?</td><td>Windows'un sorusu: <b>Y</b> pencereyi kapatır.</td></tr>
+</table>
+</div>
 
 </body>
 </html>
