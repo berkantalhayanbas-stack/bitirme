@@ -32,6 +32,7 @@ STM32CubeIDE projesi, **HAL yok**: çevre birimlerine doğrudan register seviyes
 - `tools/pil_test/`: PC tarafı test betikleri (Python; CubeIDE derlemesine girmez). `pil_test.py` UART PIL, `can_replay.py` CAN oynatma. `data/<senaryo>_in.csv` girdi (`make_pil_inputs.py` ikizin kapalı çevriminden üretir; karar/EKF açılış davranışı değişince yeniden üret), `data/<senaryo>_c.csv` PC SIL referans çıktısı: `python tools/pil_test/sil_ref.py` üretir (`sil_ref.c` + `bms/common`, MATLAB'ın MinGW-w64 gcc'si); `bms/common` değişince yeniden üret (`--check` yalnız karşılaştırır). Betiklerin yazdığı sonuç CSV'leri git dışı.
 - Donanım: FDCAN1 PA11 (RX) / PA12 (TX), AF9 → TJA1050 transceiver (5 V beslemeli). PA11/PA12 FT_u; RXD 5 V sürdüğü için bu pinlerde iç pull-up/pull-down AÇMA (DS12589).
 - `Drivers/` (CMSIS), `Startup/`, `*.ld`: üretici dosyaları, dokunma.
+- `docs/proje_baglami/`: claude.ai proje sohbetinin devir notları (2026-12-06 arşivi; `README.md` hangisinin güncel olduğunu söyler). Çelişkide bu dosya geçerli. Gerçek paketin BMS'i Jikong JK-BD6A20S6P (UART, CAN yok, sürekli 60 A, aktif dengeleme 0,6 A); entegrasyon listesi `jk_bms_devir.md`, yapılmadı.
 
 ## Kodlama kuralları
 - C, float32 (`f` sonekli sabitler; `double` kullanma — FPU yalnız tek hassasiyet).
