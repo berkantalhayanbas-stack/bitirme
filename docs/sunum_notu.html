@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Sunum notu - BMS tezgahi</title>
+<!-- Tek sayfalik sunum notu. PDF: msedge --headless --print-to-pdf (bkz. commit) -->
+<style>
+  @page { size: A4; margin: 12mm 13mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.2pt; color: #111; margin: 0; line-height: 1.32; }
+  h1 { font-size: 16pt; margin: 0 0 2mm; }
+  .sub { color: #555; font-size: 9pt; margin-bottom: 4mm; }
+  h2 { font-size: 11.5pt; margin: 4.5mm 0 1.8mm; border-bottom: 1.5px solid #333; padding-bottom: 0.8mm; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #999; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #e8e8e8; font-size: 9.2pt; }
+  td.t { white-space: nowrap; font-weight: 600; }
+  .dot { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%; border: 1px solid #333; vertical-align: -0.4mm; margin-right: 1.2mm; }
+  .g { background: #2e9e44; } .y { background: #f2c200; } .b { background: #2f6fd6; } .r { background: #d63131; } .w { background: #fff; }
+  ol, ul { margin: 0; padding-left: 5mm; }
+  li { margin: 0.6mm 0; }
+  code { font-family: Consolas, monospace; font-size: 9.4pt; background: #f0f0f0; padding: 0 1mm; }
+  .cols { display: flex; gap: 6mm; }
+  .cols > div { flex: 1; }
+  .box { border: 1.5px solid #333; padding: 2mm 3mm; margin-top: 2mm; }
+</style>
+</head>
+<body>
+
+<h1>Sunum notu: BMS tezgâhı</h1>
+<div class="sub">Sol: ECU (Nucleo) · Orta: kontaktör rölesi + far LED · Sağ: batarya ikizi (Uno) + 5 buton · Panel: tablette</div>
+
+<h2>Açılış</h2>
+<ol>
+  <li>İki USB'yi tak, Arduino IDE Serial Monitor kapalı olsun.</li>
+  <li>Masaüstündeki <b>BMS tezgah.bat</b>'a çift tıkla. <code>== Bench ready</code> yazısını bekle.</li>
+  <li>Tablette paneli aç: <code>hizlipdf.net/bitirmeprj</code>. ~15 s içinde <b>NORMAL</b> görünmeli.</li>
+  <li>Kapatma: pencerede <b>Ctrl+C</b>, soruya <b>Y</b>.</li>
+</ol>
+
+<h2>Butonlar (kısa &lt; 1 s, uzun ≥ 1 s; aynı butona tekrar basış arızayı kaldırır)</h2>
+<table>
+  <tr><th style="width:24%">Buton</th><th>Ne olur / ne anlatılır</th><th style="width:20%">Tepki</th></tr>
+  <tr><td class="t"><span class="dot y"></span>Sarı kısa</td><td>Dolu bataryaya hızlı şarj → ECU şarj akımını kısar (DERATE). Farlar değişmez: farlar sürüş iznini gösterir.</td><td>~0,1 s</td></tr>
+  <tr><td class="t"><span class="dot b"></span>Mavi kısa</td><td>Sıcaklık sensörü koptu → LIMP (topal mod, akım tabana iner).</td><td>anında</td></tr>
+  <tr><td class="t"><span class="dot r"></span>Kırmızı kısa</td><td>Ölçüm hattı koptu → SAFE, kontaktör rölesi açılır.</td><td>~0,5 s</td></tr>
+  <tr><td class="t"><span class="dot r"></span>Kırmızı uzun</td><td>Aşırı ısınma (gizli ısı kaynağı) → termal anomali LIMP, 60 °C'de SAFE, ardından "thermal event" uyarısı.</td><td>LIMP ~8 s<br>SAFE ~1 dk</td></tr>
+  <tr><td class="t"><span class="dot y"></span>Sarı uzun</td><td>Soğutma arızası; ECU'ya söylenmez, kendi kestiriminden bulur → DERATE.</td><td>~105 s</td></tr>
+  <tr><td class="t"><span class="dot w"></span>Beyaz kısa</td><td>Yazılım kilitlenir → watchdog resetler → kalıcı SAFE (kendiliğinden dönmez).</td><td>~1-2 s</td></tr>
+  <tr><td class="t"><span class="dot g"></span>Yeşil kısa</td><td>Servis: arızaları kaldırır, paketi ısıtır/soğutur, ECU'yu yeniden başlatır → NORMAL.</td><td>2-6 s</td></tr>
+</table>
+
+<div class="cols">
+<div>
+<h2>Akış önerisi</h2>
+<ul>
+  <li><b>Sarı uzun ile başla</b>: alarm ECU açılışından sonraki ilk 120 s bilerek kapalı, sonra ~1,5 dk sürer. Beklerken diğer konuları anlat.</li>
+  <li>Her senaryodan sonra <b>yeşil</b> → NORMAL, sonra sıradaki.</li>
+  <li>Sıra: sarı kısa → mavi → kırmızı kısa → kırmızı uzun → beyaz.</li>
+  <li>Panelde "Button tests" kartı her basışın tepki süresini gösterir.</li>
+</ul>
+</div>
+<div>
+<h2>Pencereden komut (Enter ile)</h2>
+<ul>
+  <li><code>emu k 1</code>…<code>5</code>: kısa basış (1 yeşil, 2 sarı, 3 mavi, 4 kırmızı, 5 beyaz)</li>
+  <li><code>emu l 2</code> / <code>emu l 4</code>: uzun basış</li>
+  <li><code>emu v 100</code>: ısınma hızlı (1,17 °C/s)</li>
+  <li><code>emu m 3</code> park · <code>emu m 0</code> sürüş</li>
+  <li><code>emu y 85</code>: ikizi yaşlandır (SOH %85)</li>
+</ul>
+</div>
+</div>
+
+<h2>Bir şey ters giderse</h2>
+<ul>
+  <li><b>Panel boş / güncellenmiyor:</b> pencerede hata var mı bak; internet (telefon verisi yedek).</li>
+  <li><b>ECU SAFE'te takıldı:</b> yeşil buton; olmazsa Nucleo'daki siyah <b>RESET</b>.</li>
+  <li><b>"Nucleo/Uno not found":</b> USB kablosu; .bat'ı yeniden çalıştır.</li>
+  <li><b>"SWD reset failed":</b> CubeIDE hata ayıklama açık olabilir → Nucleo RESET'e bas.</li>
+</ul>
+
+<div class="box"><b>Ana mesaj:</b> ECU senaryoyu bilmez; yalnız CAN'dan gelen ölçümleri görür ve kararı (NORMAL / DERATE / LIMP / SAFE) kendisi verir. Butonlar sadece ikizdeki fiziksel arızayı başlatır.</div>
+
+</body>
+</html>
