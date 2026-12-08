@@ -78,3 +78,10 @@ set BMS_API_KEY=test
 python tools/web/gateway.py COM9
 ```
 `mock_server.py`, `api.php` ve `data.php` ile aynı alanları ve aynı işlem sırasını kullanır. Yeniden başlayan bir senaryonun eski izi silinir.
+
+## Tez / sunum görüntüleri
+`python tools/web/mock_server.py --port 8080` açıkken `python tools/web/shots.py` kayıttan oynatmayı (1. sahne, 172 s,
+otoyol) durdurup tezin yazı tipiyle (Latin Modern, MiKTeX'ten) başsız Edge ile çeker: `C:\bitirme\results\dashboard_overview.png`,
+`dashboard_technical.png` (açık tema, tez) ve `*_dark.png` (koyu, sunum). Panel URL seçenekleri (yalnız görüntü için):
+`font=lm`, `shot` (oynatma çubuğu gizli, animasyon yok), `theme=light|dark`, `tab=eng`, demo `scene=<1..>&at=<s>&pause`.
+Hostingde font dosyası yok: `font=lm` yalnız yerel sunucuda çalışır.

@@ -42,6 +42,9 @@ for _c in TELEMETRY_X:
         db.execute(f"ALTER TABLE telemetry ADD COLUMN {_c} {'INTEGER' if _c in ('cause', 'psi_dom') else 'REAL'}")
 
 
+LM_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "MiKTeX", "fonts", "opentype", "public", "lm")  # MiKTeX Latin Modern
+
+
 def rows(sql, args=()):
     with lock:
         return [dict(r) for r in db.execute(sql, args).fetchall()]
@@ -169,6 +172,11 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path in ("/", "/index.html"):
             return self.out(open(os.path.join(HERE, "server", "index.html"), "rb").read(), ctype="text/html; charset=utf-8")
+        if u.path.startswith("/fonts/") and u.path.endswith(".otf"):   # ?font=lm görüntüleri: tezin Latin Modern'i
+            f = os.path.join(LM_DIR, os.path.basename(u.path))
+            if os.path.isfile(f):
+                return self.out(open(f, "rb").read(), ctype="font/otf")
+            return self.out({"error": "font not found (MiKTeX lm)"}, 404)
         if u.path == "/demo.json":                  # kayıttan oynatma verisi (index.html?demo=1)
             return self.out(open(os.path.join(HERE, "server", "demo.json"), "rb").read())
         if u.path != "/data.php":
