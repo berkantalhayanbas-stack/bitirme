@@ -622,7 +622,6 @@
       <div class="kpi"><b id="k_p">—</b><span>Power (kW)</span></div>
       <div class="kpi"><b id="k_ia">—</b><span>I_allow dis / chg (A)</span></div>
       <div class="kpi"><b id="k_psi">—</b><span>Total derating (1 − I_allow/I_nom) (%)</span></div>
-      <div class="kpi"><b id="k_psis">—</b><span>Stress index Ψ (%)</span></div>
       <div class="kpi"><b id="k_td">—</b><span>dT/dt (°C/min) / k_R</span></div>
       <div class="kpi"><b id="k_tc">—</b><span>Core / surface est. (°C)</span></div>
       <div class="kpi"><b id="k_tm">—</b><span>Measured temp. (°C)</span></div>
@@ -648,7 +647,7 @@
   </div>
 
   <div class="card wide">
-    <h2 title="Internal decision variable of the ECU, not a measured quantity (the Overview shows wear rate and heat cut instead). Ψ = 1 − Π(1 − Ψ_i), the combined load of all conditions; I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits">Stress index Ψ </h2>
+    <h2 title="Internal decision variable of the ECU, not a measured quantity (the Overview shows wear rate and heat cut instead). The bars are the six criteria Ψ_i (0-1). Only Ψ_P = OR(T, cooling, rise rate) cuts the drive current: I_allow = I_datasheet·(1 − Ψ_P), Ψ_P = OR(T, cooling, rise rate); ageing rate also limits charging (≥ 0.3C); then SOP and limp-home limits">Stress criteria</h2>
     <div class="grid" style="padding:0">
       <div>
         <div id="crits"></div>
@@ -1004,7 +1003,7 @@ const ch = {
   v: mk('c_v', [['Max group', 'v_max', C.s1], ['Min group', 'v_min', C.s2]], { dec: 3, unit: 'V', fill: false }),
   soc: mk('c_soc', [['SOC', 'soc', C.s1]], { dec: 1, unit: '%' }),
   // bilinmeyen kriter grafikte boşluk (0 çizilmez); Ψ yalnız tüm girişler geçerliyken
-  psi: mk('c_psi', [['Ψ', r => r.$s?.unk ? null : r.psi_s, C.fg], ['Ψ_T', r => known(r, 'psi_t'), C.s1],
+  psi: mk('c_psi', [['Ψ_P', r => r.$s?.unk ? null : r.psi_p, C.fg], ['Ψ_T', r => known(r, 'psi_t'), C.s1],
                     ['Ψ_C', r => known(r, 'psi_c'), C.s2], ['Ψ_Tdot', r => known(r, 'psi_tdot'), C.s3],
                     ['Ψ_H', r => known(r, 'psi_h'), C.s4], ['Ψ_A', r => known(r, 'psi_a'), C.s5],
                     ['Ψ_B', r => known(r, 'psi_b'), C.s6]],
@@ -1030,12 +1029,12 @@ const CRIT_COL = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6];
 $('crits').innerHTML = CRIT.map(([k, name, cap], i) =>
   `<div class="crit" id="cr_${k}"><span>${name}</span><span class="tr"><i id="cb_${k}" style="background:${CRIT_COL[i]}"></i>` +
   `<u style="left:calc(${100 * cap}% - 1px)" title="cap ${cap}"></u></span><b id="cv_${k}">—</b><small class="why" id="cw_${k}"></small></div>`).join('') +
-  `<div class="crit dom" id="cr_psi_s"><span>Ψ (aggregate)</span><span class="tr" id="ct_psi_s"><i id="cb_psi_s" style="background:${C.fg}"></i></span><b id="cv_psi_s">—</b><small class="why" id="cw_psi_s"></small></div>`;
+  `<div class="crit dom" id="cr_psi_s"><span>Ψ_P (power cut)</span><span class="tr" id="ct_psi_s"><i id="cb_psi_s" style="background:${C.fg}"></i></span><b id="cv_psi_s">—</b><small class="why" id="cw_psi_s"></small></div>`;
 // stres çubukları (Technical details): değer 0-1, baskın kriter kalın; girişi geçersiz kriter taralı "?"
 function crits(x) {
-  const has = x.psi_s != null, s = x.$s;
+  const has = x.psi_p != null, s = x.$s;
   $('psi_note').textContent = !has ? 'Needs the ECU built with BMS_TELEMETRY=2 (stress fields).'
-    : s.unk ? 'Some criteria cannot be assessed because their inputs are lost (hatched). Ψ is then a lower bound; the BMS limits power by its limp-home / safe-stop rules instead.'
+    : s.unk ? 'Some criteria cannot be assessed because their inputs are lost (hatched). Ψ_P is then a lower bound; the BMS limits power by its limp-home / safe-stop rules instead.'
     : '';                                     // olağan durumda açıklama yok (baskın kriter kalın yazılı)
   for (const [i, [k]] of CRIT.entries()) {
     const c = s.crit[k], unk = c?.k === 'unk' || c?.k === 'wait';
@@ -1046,9 +1045,9 @@ function crits(x) {
     $('cr_' + k).classList.toggle('unk', unk);
     $('cr_' + k).classList.toggle('dom', !unk && x.psi_dom === i + 1);
   }
-  $('cb_psi_s').style.width = `${100 * Math.min(1, x.psi_s ?? 0)}%`;
+  $('cb_psi_s').style.width = `${100 * Math.min(1, x.psi_p ?? 0)}%`;
   $('ct_psi_s').classList.toggle('hatch', s.unk);
-  $('cv_psi_s').textContent = !has ? '—' : s.bad.link ? '?' : (s.unk ? '≥ ' : '') + f(x.psi_s, 2);
+  $('cv_psi_s').textContent = !has ? '—' : s.bad.link ? '?' : (s.unk ? '≥ ' : '') + f(x.psi_p, 2);
   $('cw_psi_s').textContent = s.unk ? 'lower bound: criteria with lost inputs may read too low' : '';
   $('e_sees').innerHTML = seesHtml(s, x);
 }
@@ -1073,7 +1072,7 @@ const STATS = [
   ['Pack voltage', x => x.v_pack, 'V', 1, () => 'n3', r => r.v_pack],
   ['Core temp. (est.)', x => x.temp, '°C', 1, x => 'lv' + tLevel(x.temp), r => r.temp],
   ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, '%', 0, x => 'lv' + (x.state ?? 0), r => r.i_allow],
-  ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, '%', 0, () => 'n4', r => r.psi_s],
+  ['Heat power cut Ψ_P', x => x.psi_p == null ? null : 100 * x.psi_p, '%', 0, () => 'n4', r => r.psi_p],
   ['Group spread', x => x.v_min == null ? null : 1000 * (x.v_max - x.v_min), 'mV', 0, () => 'n3', r => r.v_min == null ? null : r.v_max - r.v_min],
   ['CAN TEC / REC', x => x.tec, '', 0, x => 'lv' + (x.tec >= 128 || x.rec >= 128 ? 4 : x.tec > 0 || x.rec > 0 ? 2 : 1), r => r.tec],
 ];
@@ -1092,7 +1091,7 @@ const GAUGES = [
   ['Core temperature', x => x.temp, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'DERATE 45 · LIMP 55 · SAFE 60'],
   ['Measured surface temp.', x => x.t_meas, 0, 65, '°C', 1, [[45, 'good'], [55, 'warning'], [60, 'serious'], [65, 'critical']], 'LM35 sensor on the bench'],
   ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, 0, 100, '%', 0, [[100, 'axis']], 'I_allow / datasheet 1.5C'],
-  ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, 0, 100, '%', 0, [[100, 'axis']], 'Ψ_P part limits power'],
+  ['Heat power cut Ψ_P', x => x.psi_p == null ? null : 100 * x.psi_p, 0, 100, '%', 0, [[100, 'axis']], 'temperature, cooling, rise rate'],
 ];
 const SG0 = 180, SGS = 180, SGR = 70, SGC = [100, 96];
 const sgPt = (a, r = SGR) => [SGC[0] + r * Math.cos(a * Math.PI / 180), SGC[1] + r * Math.sin(a * Math.PI / 180)];
@@ -1136,7 +1135,6 @@ function kpis(x) {
   $('k_p').textContent = has && x.i_meas != null ? f(x.v_pack * x.i_meas / 1000, 1) : '—';
   $('k_ia').textContent = `${f(x.i_allow)} / ${f(x.i_chg)}`;
   $('k_psi').textContent = x.psi == null ? '—' : f(100 * x.psi, 0);
-  $('k_psis').textContent = x.psi_s == null ? '—' : x.$s.bad.link ? '?' : (x.$s.unk ? '≥ ' : '') + f(100 * x.psi_s, 0);
   $('k_td').textContent = x.tdot == null ? '—' : `${f(x.tdot, 1)} / ${f(x.k_r, 2)}`;
   crits(x);
   $('k_tc').textContent = `${f(x.temp)} / ${f(x.ts)}`;
