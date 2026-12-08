@@ -42,6 +42,7 @@
  *                1,5 s bekleyip sürüş çevrimi. ECU NORMAL'e ~11 s'de (1 s sıfır akım + rampa).
  *   A2  DERATE   kısa: dolu bataryaya hızlı şarj (SOC %88, 0,7C) -> hücre gerilimi üst sınıra yaklaşır
  *                -> SOP şarj payı (cause 8) -> DERATE (< 1 s). Tekrar: şarj biter, eski SOC, sürüş.
+ *                Her iki yönde yeni SOC ECU'ya 0x301 cmd 0x02 ile bildirilir (sağlık kaydı bozulmasın).
  *                uzun: soğutma arızası (R_u x8, pot yoksa; twin cooling_fault) + otoyol sürüşü (pedal
  *                %50, ~1,5C): ısı akmazsa R_u gözlenemez. ECU'ya söylenmez; ECU R_u kestiriminden
  *                bulur (açılıştan >= 120 s sonra, ~1 dk) -> soğutma alarmı, izin %70. Tekrar: onarım,
@@ -399,12 +400,16 @@ void notify(uint8_t i, uint8_t on, uint32_t now)
   Serial.print(F("B,"));  Serial.print(i);  Serial.print(',');  Serial.println(on);
 }
 
-/* DERATE kısa basış: dolu bataryaya hızlı şarj (aç/kapa) */
-void chargeFull(uint8_t on)
+/* DERATE kısa basış: dolu bataryaya hızlı şarj (aç/kapa). SOC sıçraması fiziksel değil (gösterim kısayolu):
+ * ECU'ya 0x301 cmd 0x02 ile yeni SOC de bildirilir. Bildirilmezse EKF açıklayamadığı gerilim farkını dirence
+ * yükler (SIL: k_R 1,52, SOC hatası %25; kalıcı kayda geçer) ve kapasite çapası bozulur. Komut EKF SOC'sini
+ * ayarlar ve çapayı sıfırlar (SIL: k_R 1,01, SOC hatası %0,2) */
+void chargeFull(uint8_t on, uint32_t now)
 {
   chg_on = on;
   if (on) { if (soc_before < 0.0f) soc_before = tw.soc_avg;  twin_set_soc(&tw, 0.88f);  mode = M_CHG; }
   else    { if (soc_before >= 0.0f) twin_set_soc(&tw, soc_before);  soc_before = -1.0f;  mode = M_PROF; }
+  sendCommand(CAN_CMD_ECU_SET_SOC, (int16_t)(tw.soc_avg * 10000.0f + 0.5f), now);
   Serial.println(on ? F("full-battery charge ON (SOC 88 %)") : F("full-battery charge OFF"));
 }
 
@@ -414,7 +419,7 @@ void serviceStart(uint32_t now)
   memset(f_on, 0, sizeof(f_on));
   if (cool_fault) setCoolFault(0);
   heat_on = 0;
-  if (chg_on) chargeFull(0);
+  if (chg_on) chargeFull(0, now);
   /* ön koşullandırma: paket 25-35 °C'ye (ortam + 2). 23 °C altı veri sayfası şarj sınırı (DERATE),
    * 43 °C üstü sıcaklık sınırları. 0,5 °C/örnek rampa (servis kısayolu). Bu ısıtmayı çalışan ECU
    * açıklanamayan ısı olarak görür (termal anomali LIMP, neden 257; Psi_Tdot): bu yüzden ECU yalnız
@@ -477,7 +482,7 @@ void press(uint8_t k, uint8_t lng, uint32_t now)
   }
   switch (k) {
     case B_NORM: serviceStart(now);  notify(EV_NORM, 1, now);  break;
-    case B_DER:  chargeFull(!chg_on);  notify(EV_CHG, chg_on, now);  break;
+    case B_DER:  chargeFull(!chg_on, now);  notify(EV_CHG, chg_on, now);  break;
     case B_LIMP:
     case B_STOP: {                 /* yalnız kendi hatasını aç/kapa (EMU_CLEAR hepsini silerdi) */
       const uint8_t f = k == B_LIMP ? F_NTC : F_SILENT;
