@@ -5,7 +5,10 @@
  * gönderdiği 0x201 + 0x202'yi bekler, çözer ve PC'ye döndürür. Kilitli adım (lock-step):
  * PC cevabı almadan sonraki örneği yollamaz, bu yüzden hız serbesttir (gerçek zamandan hızlı).
  *
- * Kütüphane : "mcp2515" (autowp).  Bağlantı: CS = D10, SPI D11/D12/D13, 8 MHz kristal, 500 kbit/s
+ * Kütüphane : "mcp2515" (autowp).  Bağlantı: CS = D10, 8 MHz kristal, 500 kbit/s.
+ *   SPI: sw_spi_cfg.h TW_SW_SPI 1 (varsayılan, 2026-12-10) = yazılımla SPI, MOSI D9 / MISO D12 / SCK D13
+ *   (tezgâh Uno'sunun D11'i hasarlı; twin_emu ile aynı kablolama, kablo değiştirmeden yüklenir).
+ *   Sağlam Uno'da TW_SW_SPI 0 + SI D11. mcp2515_sw.* / can_sw.h / sw_spi_cfg.h = twin_emu'nun birebir kopyası.
  * Kodlama/çözme: bms_can.c / bms_can.h = projedeki bms/common/'ın birebir kopyası.
  *
  * Seri protokol (115200 8N1, ikili, little-endian, CRC-8 SAE J1850; PIL protokolüyle aynı kalıp)
@@ -20,7 +23,12 @@
  *              bit7 merhaba cevabı
  */
 #include <SPI.h>
+#include "sw_spi_cfg.h"      /* TW_SW_SPI 1: MOSI D9, yazılımla SPI (hasarlı D11) */
+#if TW_SW_SPI
+#include "mcp2515_sw.h"
+#else
 #include <mcp2515.h>
+#endif
 extern "C" {
 #include "bms_can.h"
 }
