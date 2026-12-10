@@ -5960,6 +5960,13 @@ void main() {
   .stage .sm2d { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(560px,70%); }
   .stage .sm3d_title { display:none; }
   .stage .sm3d_tag { display:none; }                     /* aynı bilgi Battery'deki termal şeritte */
+  /* sade üst şerit: kimlik yazıları yok (yalnız durum rozeti); grafik penceresi seçici yalnız grafikli sekmelerde;
+     panel başlıklarında alt açıklama yok */
+  .cockpit .ident > div:not(.stc) { display:none; }
+  .cockpit .ident > div.stc:last-child { transition:opacity .3s; }
+  .cockpit:not([data-tab="bat"]):not([data-tab="dec"]):not([data-tab="net"]) .ident > div.stc:last-child { opacity:0; pointer-events:none; }
+  .hud h2 small { display:none; }
+  .drawer-b.slim .legend { display:none; }               /* çizelge durum adlarını kendisi yazıyor */
   .vign { position:absolute; inset:0; pointer-events:none; z-index:1;
           background:radial-gradient(ellipse 85% 75% at 50% 50%, transparent 55%, rgba(0,0,0,.6) 100%); }
   :root[data-ptheme="light"] .vign { opacity:.5; }
@@ -6108,6 +6115,8 @@ void main() {
   .cluster.intro .crow { animation:fadeUp .8s ease-out .5s backwards; }
   .ov3d { display:none; position:relative; flex:none; width:min(660px,54vw); max-width:none; aspect-ratio:2.2 / 1; margin:-34px 0 0; }
   @media (max-width:760px) { .ov3d { width:100%; } }
+  /* kanatlar 3B alanın üstünde: orta sütun DOM'da sol kanattan sonra geldiği için 3B kenarı sol kanadı örtüyordu */
+  .cluster.rs .wcol { position:relative; z-index:3; }
   /* güç yazıları kanatların dış uçlarında: ortadaki 3B araca yer */
   .cluster.rs .wcol.l { align-items:flex-start; text-align:left; } .cluster.rs .wcol.r { align-items:flex-end; text-align:right; }
   body.has3d .ov3d { display:block; } body.has3d .cluster .scene { display:none; }
