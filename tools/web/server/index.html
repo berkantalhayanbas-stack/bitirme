@@ -1645,7 +1645,7 @@ function tick(el, f) {                    // yayın üstünde kısa çizgi (sın
   el.setAttribute('x2', GC + r1 * Math.cos(a)); el.setAttribute('y2', GC + r1 * Math.sin(a));
 }
 // güç dilimleri: sürüş 12, şarj 6 (anma akımları 87,3 / 40,7 A ile orantılı); merkezden dışa doğru yükselir
-const N_DIS = 12, N_CHG = 6;
+const N_DIS = 12, N_CHG = 12;    // iki kanat birebir ayna (şarj ölçeği kendi anma gücüne göre)
 function wing(id, n) {
   $(id).innerHTML = Array.from({ length: n }, (_, i) => `<i style="--h:${(34 + 66 * i / (n - 1)).toFixed(0)}%;--i:${i}"></i>`).join('');
 }
@@ -6079,6 +6079,7 @@ void main() {
      ortadaki araç 3B (Technical'daki sahne buraya taşınır); pin, ızgara yazısı ve kontroller yok */
   /* durum merdiveni = şiddet merdiveni: yazı ve sembol yok; NORMAL -> SAFE uzayan eğik çubuklar (kanat dilimleriyle aynı dil).
      O anki durum kendi renginde parlar, geçilen basamaklar kendi renginde soluk, ilerisi yalnız ince çerçeve */
+  .srail { display:none !important; }   /* kaldırıldı (2026-12-10): fren kanadına biniyordu; durum bantta ve halka renginde */
   .srail { gap:9px; }
   .srail .lb, .srail .gl { display:none; }
   .srail .st { grid-template-columns:auto; gap:0; cursor:default; }
@@ -6105,7 +6106,7 @@ void main() {
   .tbar i[data-z="2"] { background:var(--warning); } .tbar i[data-z="3"] { background:var(--serious); } .tbar i[data-z="4"] { background:var(--critical); }
   :root:not([data-ptheme="light"]) .sbar i { filter:drop-shadow(0 0 4px color-mix(in srgb, var(--acc) 55%, transparent)); }
   .cluster.intro .crow { animation:fadeUp .8s ease-out .5s backwards; }
-  .ov3d { display:none; position:relative; flex:none; width:min(640px,52vw); max-width:none; aspect-ratio:2.4 / 1; margin:-14px 0 2px; }
+  .ov3d { display:none; position:relative; flex:none; width:min(660px,54vw); max-width:none; aspect-ratio:2.2 / 1; margin:-34px 0 0; }
   @media (max-width:760px) { .ov3d { width:100%; } }
   /* güç yazıları kanatların dış uçlarında: ortadaki 3B araca yer */
   .cluster.rs .wcol.l { align-items:flex-start; text-align:left; } .cluster.rs .wcol.r { align-items:flex-end; text-align:right; }
@@ -6380,7 +6381,9 @@ void main() {
   // Technical'da kokpit sahnesine döner (sekmenin kamerası). Canvas taşınınca WebGL bağlamı korunur
   let mode = 'eng';
   // Overview: üstü kapalı EV (Blender, make_ov_car.py) yolda, arkadan takip kamerası; farlar önündeki yolu aydınlatır
-  const DRIVE = [new T.Vector3(0, 1.2, 9.6), new T.Vector3(0, 0.2, -4.6)];        // kamera = hedef + ofset: aracın ~3,6 m arkası, 1,4 m yukarı
+  // kamera = hedef + ofset: aracın ~4 m arkası, 1,7 m yukarı; hedef uzakta ve alçakta -> yol çizgileri çerçevenin üstünde,
+  // halkanın altında birleşir (Lenna HMI perspektifi), araç alt ortada
+  const DRIVE = [new T.Vector3(0, 1.75, 13.4), new T.Vector3(0, -0.05, -8.0)];
   const DASH = 4.0, ND = 30;
   // Overview aracı = Technical'daki modelin kopyası (aynı geometri): iç parçalar gizli, gövde katı koyu boya, karbon kanatlar,
   // kokpitin üstünde kapalı cam kubbe. Farlar ve stop ayrı malzemede (Overview kendi parlaklığını tutar)
@@ -6408,16 +6411,18 @@ void main() {
       // kapalı kokpit: cam kubbe (Blender: merkez y -0,12, taban z 0,36 -> three: y yukarı, ön = -z)
       const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2),
                               new T.MeshStandardMaterial({ color: 0x0a1018, metalness: 0.25, roughness: 0.05, envMapIntensity: 1.7 }));
-      dome.scale.set(0.47, 0.44, 0.98); dome.position.set(0, 0.35, 0.14); car.add(dome);
-      const dg = new T.Mesh(dome.geometry, xray('#7cc4e8', 0.35)); dg.scale.copy(dome.scale); dg.position.copy(dome.position); car.add(dg);
+      dome.scale.set(0.3, 0.15, 1.2); dome.position.set(0, 0.36, 0.18); dome.rotation.x = 0.05; car.add(dome);   // basık, uzun kanopi (arkadan yassı elips)
+      const dg = new T.Mesh(dome.geometry, xray('#7cc4e8', 0.18)); dg.scale.copy(dome.scale); dg.position.copy(dome.position); dg.rotation.copy(dome.rotation); car.add(dg);
       // yol: koyu asfalt, kenar çizgileri, akan orta şerit (ön = -z)
       const road = new T.Group();
-      const asphalt = new T.Mesh(new T.PlaneGeometry(7.6, 130), new T.MeshStandardMaterial({ color: 0x07090c, roughness: 0.92 }));
-      asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, 0, -55); road.add(asphalt);
-      const lineM = new T.MeshBasicMaterial({ color: 0x24425c });
-      [-3.3, 3.3].forEach(xx => { const l = new T.Mesh(new T.PlaneGeometry(0.07, 130), lineM); l.rotation.x = -Math.PI / 2; l.position.set(xx, 0.004, -55); road.add(l); });
-      const dashM = new T.MeshBasicMaterial({ color: 0x3a5068 }), dashes = [];
-      for (let i = 0; i < ND; i++) { const d = new T.Mesh(new T.PlaneGeometry(0.09, 1.7), dashM); d.rotation.x = -Math.PI / 2; road.add(d); dashes.push(d); }
+      // konsept (Audi RS / Lenna HMI): zemin saf siyah; yol yalnız ince, parlayan, ufukta birleşen çizgiler
+      const asphalt = new T.Mesh(new T.PlaneGeometry(40, 130), new T.MeshBasicMaterial({ color: 0x000000 }));
+      asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, -0.002, -55); road.add(asphalt);
+      const glowM = op => new T.MeshBasicMaterial({ color: 0x7cc4e8, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false });
+      [[-2.4, 0.06, 0.75], [2.4, 0.06, 0.75], [-2.4, 0.22, 0.12], [2.4, 0.22, 0.12], [-5.2, 0.04, 0.25], [5.2, 0.04, 0.25]].forEach(([xx, w, op]) => {
+        const l = new T.Mesh(new T.PlaneGeometry(w, 130), glowM(op)); l.rotation.x = -Math.PI / 2; l.position.set(xx, 0.004, -55); road.add(l); });
+      const dashM = glowM(0.45), dashes = [];
+      for (let i = 0; i < ND; i++) { const d = new T.Mesh(new T.PlaneGeometry(0.06, 1.5), dashM); d.rotation.x = -Math.PI / 2; road.add(d); dashes.push(d); }
       // far ışığı yolda: önde uzayan, ileri doğru sönen ışık havuzu (doku: yumuşak elips)
       const cvp = document.createElement('canvas'); cvp.width = 64; cvp.height = 256;
       { const g2 = cvp.getContext('2d'), gr = g2.createLinearGradient(0, 256, 0, 0);
@@ -6448,7 +6453,7 @@ void main() {
     const ovCar = m === 'ov' && !!X3.ov;
     [X3.root, grid, shadow, X3.frame, X3.ring, X3.beam, X3.fpts, X3.scan, stLight].forEach(o => { if (o) o.visible = !ovCar; });
     [X3.ov, X3.road].forEach(o => { if (o) o.visible = ovCar; });
-    scene.fog = ovCar ? new T.Fog(0x000000, 9, 48) : null;
+    scene.fog = ovCar ? new T.Fog(0x000000, 10, 42) : null;
     if (ovCar) { ctl.target.copy(DRIVE[1]); cam.position.copy(DRIVE[1]).add(DRIVE[0]); }
     else if (m === 'ov') { ctl.target.set(0, 0.34, -0.35); cam.position.set(1.95, 1.24, -3.55); }
     else setView(TAB_VIEW[focus] || 'car');
