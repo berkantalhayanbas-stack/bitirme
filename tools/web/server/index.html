@@ -750,7 +750,8 @@
       <div class="crow">
         <div class="cm" title="Battery charge"><span class="wv"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3"/></svg><span class="gbig"><span id="o_soc">—</span><small>%</small></span></span>
           <div class="sbar socbar" aria-hidden="true"><i id="o_socbar"></i></div></div>
-        <span class="wv rng" id="o_range_w"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 20 10 4M18 20 14 4M12 6v2M12 11v2M12 16v2"/></svg><span class="gsub" id="o_range">—</span></span>
+        <div class="cm" id="o_range_w" title="Estimated range"><span class="wv"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 20 10 4M18 20 14 4M12 6v2M12 11v2M12 16v2"/></svg><span class="gbig"><span id="o_range">—</span><small>km</small></span></span>
+          <div class="sbar rbar" aria-hidden="true"><i id="o_rbar"></i></div></div>
         <div class="cm" title="Measured pack temperature (LM35 on the bench)"><span class="wv" id="o_tamb_w"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 10v6"/></svg><span class="gbig"><span id="o_tamb">—</span></span></span>
           <div class="sbar tbar" aria-hidden="true"><i id="o_tbar"></i></div></div>
       </div>
@@ -1846,7 +1847,10 @@ function overview(x) {
   else tween('soc', x.soc, v => { $('o_soc').textContent = f(v, 0); $('o_socbar').style.width = pct(v, 100); });
   $('o_socbar').classList.toggle('low', (x.soc ?? 100) < 15);
   const R = range(x);
-  $('o_range').textContent = R.km == null ? '—' : `${f(R.km, 0)} km`;
+  $('o_range').textContent = R.km == null ? '—' : f(R.km, 0);
+  // menzil çubuğu: bu tüketimde tam dolu paketin menziline oranı (batarya ve sıcaklıkla aynı eğik segmentler)
+  { const full = R.km == null || !x.soc ? null : R.km / Math.max(0.01, x.soc / 100);
+    $('o_rbar').style.width = full ? pct(R.km, full) : '0%'; }
   const tp = x.t_meas != null && x.t_meas > -30 && x.t_meas < 85 ? x.t_meas : null;
   $('o_tamb').textContent = tp == null ? '—' : `${f(tp, 0)} °C`;
   $('o_tamb_w').classList.toggle('hot', tp != null && tp >= 45);
@@ -6100,7 +6104,7 @@ void main() {
   .crow { display:flex; align-items:flex-end; justify-content:center; gap:28px; margin-top:2px; font-family:Jura, system-ui, sans-serif; }
   .crow .cm { display:flex; flex-direction:column; align-items:center; gap:7px; }
   .crow .gbig { font-size:30px; font-weight:300; }
-  .crow .rng { padding-bottom:16px; }
+  .rbar i { background:var(--fg2); }
   .crow #o_tamb_w.hot { color:var(--warning); }
   .sbar { position:relative; width:118px; height:8px; transform:skewX(-16deg);
           background:repeating-linear-gradient(90deg, var(--grid) 0 10px, transparent 10px 13px); }
@@ -6445,7 +6449,29 @@ void main() {
       pool.geometry.translate(0, 6, 0);       // havuz burundan başlar, ileri uzar (ölçek y = menzil)
       pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.006, -1.62); road.add(pool);
       scene.add(car); scene.add(road);
-      X3.ov = car; X3.road = road; X3.dashes = dashes; X3.pool = pool; X3.dashOff = 0;
+      // ---- gaz / fren efektleri (güce bağlı): alt ışıma (gazda buz mavisi, rejeneratifte yeşil), stop halesi,
+      //      yol kenarında hız çizgileri; gövde gazda burnunu kaldırır, frende indirir (döngüde)
+      const radial = (r, g, b) => { const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x2 = c.getContext('2d'), gr = x2.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, `rgba(${r},${g},${b},1)`); gr.addColorStop(0.45, `rgba(${r},${g},${b},.35)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+        x2.fillStyle = gr; x2.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); };
+      const add = (map, op = 0) => new T.MeshBasicMaterial({ map, color: 0xffffff, transparent: true, opacity: op, depthWrite: false, blending: T.AdditiveBlending });
+      const soft = () => { const c = document.createElement('canvas'); c.width = c.height = 128;     // geniş, yumuşak sönen havuz
+        const x2 = c.getContext('2d'), gr = x2.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        x2.fillStyle = gr; x2.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); };
+      const glow = new T.Mesh(new T.PlaneGeometry(5.2, 6.6), add(soft()));
+      glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0.05); road.add(glow);
+      const flare = new T.Mesh(new T.PlaneGeometry(0.95, 0.22), add(radial(255, 40, 50)));
+      flare.position.set(0, 0.30, 1.2); car.add(flare);                  // stop şeridinin hemen arkası (Blender y -1,13)
+      const streakM = new T.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
+      const streaks = [];
+      for (let i = 0; i < 34; i++) {
+        const side = i % 2 ? 1 : -1, len = 0.8 + Math.random() * 2.4;
+        const s = new T.Mesh(new T.PlaneGeometry(0.04, len), streakM); s.rotation.x = -Math.PI / 2;
+        s.position.set(side * (1.15 + Math.random() * 2.6), 0.012, 8 - Math.random() * 48); road.add(s); streaks.push(s);
+      }
+      X3.fx = { glow, flare, streaks, streakM, drv: 0, rgn: 0, tDrv: 0, tRgn: 0, pitch: 0 };      X3.ov = car; X3.road = road; X3.dashes = dashes; X3.pool = pool; X3.dashOff = 0;
       host(true);
     }
   }
@@ -6498,7 +6524,11 @@ void main() {
       (X3.ovFront || []).forEach(m => m.color.set(off ? 0x22262c : 0xe8f4ff).multiplyScalar(off ? 1 : 0.3 + 0.7 * lo));
       if (X3.pool) { X3.pool.material.opacity = off ? 0 : 0.06 + 0.5 * lo * lo + 0.15 * hi; X3.pool.scale.y = off ? 0.01 : 0.35 + 0.65 * lo + 0.6 * hi;
                      X3.pool.scale.x = 0.75 + 0.35 * lo; }
-      (X3.ovRear || []).forEach(m => m.color.set(0xff2030).multiplyScalar(off ? 0.25 : (x.i_meas ?? 0) < -2 ? 1 : 0.55)); }
+      (X3.ovRear || []).forEach(m => m.color.set(0xff2030).multiplyScalar(off ? 0.25 : (x.i_meas ?? 0) < -2 ? 1 : 0.55));
+      // gaz / fren hedefleri: sürüş gücü / anma sürüş gücü, rejeneratif güç / anma şarj gücü (0..1)
+      if (X3.fx) { const vp = x.v_pack ?? 0, pw = vp > 1 && x.i_meas != null && !off ? vp * x.i_meas / 1000 : 0;
+        const nd = vp * (typeof I_NOM_DIS !== 'undefined' ? I_NOM_DIS : 87.3) / 1000, nc = vp * (typeof I_NOM_CHG !== 'undefined' ? I_NOM_CHG : 40.7) / 1000;
+        X3.fx.tDrv = nd > 0 ? cl(pw / nd, 0, 1) : 0; X3.fx.tRgn = nc > 0 ? cl(-pw / nc, 0, 1) : 0; } }
     hvBlink = st >= 4;
     if (X3.frame) X3.frame.material.color.set(st >= 2 ? sc : '#2fd3ff');
     if (X3.ring) X3.ring.material.color.set(st >= 2 ? sc : '#2fd3ff');
@@ -6615,6 +6645,20 @@ void main() {
       if (X3.dashes && X3.ov && X3.ov.visible) {
         X3.dashOff = (X3.dashOff + spd / 3.6 * 0.55 * dt) % DASH;
         X3.dashes.forEach((d, i) => { d.position.set(0, 0.005, 8 - i * DASH + X3.dashOff); });
+        const F = X3.fx;
+        if (F) {   // gaz / fren: yumuşak geçişli şiddetler (tau ~0,3 s)
+          const b = 1 - Math.exp(-dt / 0.3); F.drv += (F.tDrv - F.drv) * b; F.rgn += (F.tRgn - F.rgn) * b;
+          F.pitch += ((0.022 * F.drv - 0.035 * F.rgn) - F.pitch) * b; X3.ov.rotation.x = F.pitch;   // gaz: burun yukarı, fren: aşağı
+          const gc = F.glow.material.color;
+          if (F.rgn > F.drv) gc.setRGB(0.25, 1, 0.45); else gc.setRGB(0.49, 0.77, 0.91);
+          const m = Math.max(F.drv, F.rgn), mm = Math.sqrt(m);           // karekök: orta güçte de belirgin
+          F.glow.material.opacity = 0.9 * mm;
+          F.flare.material.opacity = 0.1 + 0.9 * Math.sqrt(F.rgn);
+          F.streakM.color.copy(F.rgn > F.drv ? gc : gc.clone().lerp(new T.Color(1, 1, 1), 0.4));
+          F.streakM.opacity = 0.1 + 0.7 * mm;
+          const vz = spd / 3.6 * 0.55 + 7 * F.drv + 3 * F.rgn;
+          F.streaks.forEach(s => { s.position.z += vz * dt; if (s.position.z > 9) s.position.z -= 48; });
+        }
         cam.position.x = 0.06 * Math.sin(t * 0.35); cam.position.y = DRIVE[1].y + DRIVE[0].y + 0.025 * Math.sin(t * 0.6);
       } else grid.position.z = (grid.position.z + spd * 0.07 * dt) % 0.25;
     } else if (grid.position.z) grid.position.z = 0;
