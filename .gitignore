@@ -27,3 +27,7 @@ tools/web/server/config.php
 tools/web/api_key.txt
 tools/web/cmd_key.txt
 arduino/esp_gateway/secrets.h
+
+# tools/coverage/sil_coverage.py gcov ciktilari (kosulan klasorde kalirsa)
+*.gcda
+*.gcno
