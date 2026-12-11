@@ -769,7 +769,7 @@
 <div id="eng" hidden>
 <!-- Technical details = dijital ikiz kokpiti (2026-12-10): 3B sahne her zaman ortada; sekmeler sayfa değiştirmez,
      HUD camları ve çekmeceler sahnenin üstünde açılır (data-tab). Kimlikler eski düzenle aynı -->
-<div class="cockpit" id="cockpit" data-tab="sum" data-st="0">
+<div class="cockpit" id="cockpit" data-tab="none" data-st="0">
   <div class="stage" id="stage">
       <div class="sysmap">
         <div class="cl" id="sm_ecu"></div><div class="cl r" id="sm_link"></div>
@@ -840,7 +840,7 @@
   <!-- 19 seri termal şerit (Battery): tek ölçülen sıcaklıktan model tahmini, Series_01..19 -->
   <div class="thermo hud" id="thermo" aria-label="Estimated temperature of the 19 series groups"><div class="tq" id="thermo_s"></div>
     <div class="tl"><span>S01</span><span id="thermo_cap">Series temperature (model estimate)</span><span>S19</span></div></div>
-  <section class="drawer drawer-b slim epane on" id="p_sum">
+  <section class="drawer drawer-b slim epane" id="p_sum">
   <div class="card wide"><h2>Summary <small>latest values, sparkline = selected window</small></h2><div class="stats" id="stats"></div></div>
 
   <div class="card" hidden><h2>What the BMS can see</h2><div class="sees" id="o_sees"></div></div>
@@ -1507,6 +1507,7 @@ $('tabs').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   $('tabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b));
   $('ov').hidden = b.dataset.v !== 'ov'; $('eng').hidden = b.dataset.v !== 'eng';
+  if (b.dataset.v === 'eng') etab('none');            // Technical yalnız araçla açılır
   if (window.v3dHost) window.v3dHost();               // 3B sahne görünen sekmeye taşınır
   if (b.dataset.v === 'eng') { Object.values(ch).forEach(c => c.resize()); cRtt.resize(); }
   draw();
@@ -2035,7 +2036,7 @@ $('rbtns').addEventListener('click', async ev => {
 const drawEng = draw;
 draw = function () { if (!$('eng').hidden) drawEng(); };
 try { const v = localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').querySelector('[data-v="eng"]').click(); } catch (e) {}
-try { const p = localStorage.getItem('bms_etab'); if (p && $('p_' + p)) etab(p); } catch (e) {}
+// Technical her açılışta yalnız araçla başlar (data-tab none); katmanlar etkileşimle açılır
 
 document.body.classList.add('boot'); setTimeout(() => document.body.classList.remove('boot'), 1200);
 (DEMO ? demoInit() : Promise.resolve()).then(() => { live(); runs(); link(); tests(); });
@@ -5971,6 +5972,13 @@ void main() {
   .cockpit:not([data-tab="bat"]):not([data-tab="dec"]):not([data-tab="net"]) .ident > div.stc:last-child { opacity:0; pointer-events:none; }
   .hud h2 small { display:none; }
   .drawer-b.slim .legend { display:none; }               /* çizelge durum adlarını kendisi yazıyor */
+  /* boş durum (data-tab none): yalnız araç. Kimlik, sekmeler ve etiketler gizli; araca dokununca açılır, boş alana
+     dokununca ya da Esc ile kapanır */
+  .cockpit .ident, .etabs.rs, .stage .pin { transition:opacity .45s var(--ez), transform .45s var(--ez); }
+  .cockpit[data-tab="none"] .ident, .cockpit[data-tab="none"] .etabs.rs { opacity:0; pointer-events:none; }
+  .cockpit[data-tab="none"] .etabs.rs { transform:translate(-50%,-10px); }
+  .cockpit[data-tab="none"] .stage .pin { opacity:0; pointer-events:none; }
+  .cockpit .stage .sm3d canvas.hot { cursor:pointer; }
   .vign { position:absolute; inset:0; pointer-events:none; z-index:1;
           background:radial-gradient(ellipse 85% 75% at 50% 50%, transparent 55%, rgba(0,0,0,.6) 100%); }
   :root[data-ptheme="light"] .vign { opacity:.5; }
@@ -6361,9 +6369,9 @@ void main() {
   const PINS = [['pack', 'Battery', true], ['temp', 'Temp sensor'], ['cur', 'Current sensor'], ['ecu', 'ECU · STM32'], ['link', 'CAN link'], ['drv', 'Motor drive']];
   const pinEl = {};
   const PIN_TAB = { pack: 'bat', temp: 'bat', cur: 'bat', ecu: 'dec', link: 'net', drv: 'dec' };
-  const TAB_VIEW = { sum: 'car', bat: 'pack', dec: 'core', net: 'link', tst: 'wide' };
+  const TAB_VIEW = { none: 'car', sum: 'car', bat: 'pack', dec: 'core', net: 'link', tst: 'wide' };
   // sekme başına gövde şeffaflığı (1 = normal X-ray; düşük = paket daha görünür) ve otomatik dönüş
-  const XRAY_K = { sum: 1, bat: 0.32, dec: 0.45, net: 0.75, tst: 1 }, SPIN = { sum: true, tst: true };
+  const XRAY_K = { none: 1, sum: 1, bat: 0.32, dec: 0.45, net: 0.75, tst: 1 }, SPIN = { none: true, sum: true, tst: true };
   let focus = 'sum';
   PINS.forEach(([k, name, big]) => {
     const d = document.createElement('div'); d.className = 'pin' + (big ? ' big' : ''); d.innerHTML = `<i></i><span>${name}<b>—</b></span>`;
@@ -6579,12 +6587,27 @@ void main() {
     if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5 || !X3.root) return;
     const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ndc, cam);
-    for (const hit of ray.intersectObject(X3.root, true)) {
+    // parçaya dokun -> ilgili katman; aracın başka yerine -> Summary; boş alana -> katmanlar kapanır (yalnız araç)
+    const hits = ray.intersectObject(X3.root, true), ck = document.getElementById('cockpit');
+    for (const hit of hits) {
       for (let o = hit.object; o; o = o.parent) {
         const m = PART_TAB.find(([re]) => re.test(o.name || ''));
         if (m) { if (typeof etab === 'function') etab(m[1]); return; }
       }
     }
+    if (typeof etab !== 'function' || !ck) return;
+    if (hits.length) { if (ck.dataset.tab === 'none') etab('sum'); }
+    else etab(ck.dataset.tab === 'none' ? 'sum' : 'none');
+  });
+  // imleç: aracın üstündeyken el işareti (yalnız masaüstü, 8 karede bir ışın; sürüklerken değil)
+  let hovN = 0;
+  cv.addEventListener('pointermove', e => {
+    if (e.buttons || ++hovN % 8 || !X3.root || mode !== 'eng') return;
+    const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, cam); cv.classList.toggle('hot', ray.intersectObject(X3.root, true).length > 0);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && mode === 'eng' && typeof etab === 'function' && !document.getElementById('eng').hidden) etab('none');
   });
   new ResizeObserver(resize).observe(box);
   let vis = true;
