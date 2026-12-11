@@ -6,7 +6,7 @@
 <title>EV BMS Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jura:wght@300;400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>try { if (localStorage.getItem('bms_theme') === 'light') document.documentElement.dataset.ptheme = 'light'; } catch (e) {}</script>
+<!-- yalnız gece (koyu) görünüm: tema seçimi kaldırıldı (2026-12-11) -->
 <style>
   /* renkler: koyu araç ekranı varsayılan (sağ üstte açık tema); dataviz paleti (tools/thesis_style.py ile aynı sıra),
      durum renkleri NORMAL/DERATE/LIMP/SAFE = yeşil/sarı/turuncu/kırmızı yalnız durum için; --acc vurgu (seçim, ibre) */
@@ -705,7 +705,6 @@
   <nav class="tabs" id="tabs">
     <button data-v="ov" aria-selected="true">Overview</button><button data-v="eng" aria-selected="false">Technical details</button>
   </nav>
-  <button class="btn" id="theme" title="Switch between the dark car display and a light theme" aria-label="Switch theme"></button>
 </header>
 
 <!-- sürücü görünümü: araç gösterge ekranı gibi az ve büyük; bütün grafikler Technical details sekmesinde -->
@@ -814,6 +813,8 @@
   <nav class="etabs rs" id="etabs" role="tablist">
     <button role="tab" data-p="sum" aria-selected="true">Summary</button><button role="tab" data-p="bat">Battery</button><button role="tab" data-p="dec">Decisions</button><button role="tab" data-p="net">Network</button><button role="tab" data-p="tst">Tests</button>
   </nav>
+  <!-- katmanları kapat: yazısız ince çarpı (Esc ve boş alana dokunmakla aynı) -->
+  <button class="ck-x" id="ck_x" aria-label="Close panels" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <aside class="hud hud-l" id="hud_l">
     <div class="card"><h2>Battery <small>19S12P · LG M50T</small></h2>
       <div class="hbat"><svg class="hring" viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44" fill="none" stroke-width="7"/>
@@ -826,7 +827,7 @@
   </aside>
   <aside class="hud hud-r" id="hud_r">
     <div class="card"><h2>Active faults <small>latest first</small></h2><ul class="alerts" id="alerts"><li class="muted">None</li></ul></div>
-    <div class="card"><h2>Health and stress</h2>
+    <div class="card"><h2>Health and wear</h2>
       <div class="hgauge">
         <figure><svg viewBox="0 0 130 80"><path class="bg" d="M12 70 A53 53 0 0 1 118 70" fill="none" stroke-width="9" stroke-linecap="round"/>
           <path class="fg" id="h_soharc" d="M12 70 A53 53 0 0 1 118 70" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="166.5" stroke-dashoffset="166.5" stroke="var(--good)"/>
@@ -1019,12 +1020,7 @@ const ST_COL = [C.none, C.good, C.warning, C.serious, C.critical];
 // cihazdan gelen metin (olay ayrıntısı, senaryo adı) HTML olarak yorumlanmasın
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
-// tema: koyu araç ekranı varsayılan; değişince sayfa yeniden yüklenir (grafik renkleri açılışta okunur)
-$('theme').textContent = document.documentElement.dataset.ptheme === 'light' ? '☾' : '☀';
-$('theme').addEventListener('click', () => {
-  try { localStorage.setItem('bms_theme', document.documentElement.dataset.ptheme === 'light' ? 'dark' : 'light'); } catch (e) {}
-  location.reload();
-});
+// tema: yalnız koyu araç ekranı (açık tema kaldırıldı)
 const num = v => v == null ? null : +v;
 const f = (v, d = 1) => v == null ? '—' : Number(v).toFixed(d);
 // direnç tabanlı SOH: Kirkaldy 40 hücre k_R = 1 + 1,31 (1 - SOH) -> SOH = 1 - (k_R - 1) / 1,31 (C:\bitirme\veri\age_resistance.py).
@@ -1353,17 +1349,19 @@ const SEV = { SAFE_STOP: 4, THERMAL_EVENT: 4, CAN_TIMEOUT: 4, HARD_LIMIT: 4, THE
 const tLevel = t => t == null ? 0 : t < 45 ? 1 : t < 55 ? 2 : t < 60 ? 3 : 4;      // 45 / 55 / 60 °C eşikleri
 // kutular: [başlık, değer(x), birim, ondalık, sınıf(x) (lvN eşik rengi / nN nötr), eğri değeri(r)]
 const STATS = [
-  ['State of charge', x => x.soc, '%', 1, () => 'n1', r => r.soc],
+  ['SOC', x => x.soc, '%', 1, () => 'n1', r => r.soc],
   ['Current', x => x.i_meas, 'A', 1, () => 'n2', r => r.i_meas],
-  ['Pack voltage', x => x.v_pack, 'V', 1, () => 'n3', r => r.v_pack],
-  ['Core temp. (est.)', x => x.temp, '°C', 1, x => 'lv' + tLevel(x.temp), r => r.temp],
-  ['Power limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, '%', 0, x => 'lv' + (x.state ?? 0), r => r.i_allow],
-  ['Stress Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, '%', 0, () => 'n4', r => r.psi_s],
-  ['Group spread', x => x.v_min == null ? null : 1000 * (x.v_max - x.v_min), 'mV', 0, () => 'n3', r => r.v_min == null ? null : r.v_max - r.v_min],
-  ['CAN TEC / REC', x => x.tec, '', 0, x => 'lv' + (x.tec >= 128 || x.rec >= 128 ? 4 : x.tec > 0 || x.rec > 0 ? 2 : 1), r => r.tec],
+  ['Pack', x => x.v_pack, 'V', 1, () => 'n3', r => r.v_pack],
+  ['Core', x => x.temp, '°C', 1, x => 'lv' + tLevel(x.temp), r => r.temp],
+  ['Limit', x => x.i_allow == null ? null : 100 * x.i_allow / I_NOM_DIS, '%', 0, x => 'lv' + (x.state ?? 0), r => r.i_allow],
+  ['Ψ', x => x.psi_s == null ? null : 100 * x.psi_s, '%', 0, () => 'n4', r => r.psi_s],
+  ['Spread', x => x.v_min == null ? null : 1000 * (x.v_max - x.v_min), 'mV', 0, () => 'n3', r => r.v_min == null ? null : r.v_max - r.v_min],
+  ['CAN', x => x.tec, '', 0, x => 'lv' + (x.tec >= 128 || x.rec >= 128 ? 4 : x.tec > 0 || x.rec > 0 ? 2 : 1), r => r.tec],
 ];
+const STAT_FULL = ['State of charge', 'Measured current', 'Pack voltage', 'Core temperature (estimated)', 'Power limit (I_allow / 1.5C)',
+                   'Stress index Ψ (internal decision variable)', 'Cell group spread V_max − V_min', 'CAN error counters TEC / REC'];
 $('stats').innerHTML = STATS.map((d, i) => `<div class="stat" id="st_${i}"><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">` +
-  `<path id="sp_${i}"/></svg><h4>${d[0]}</h4><b id="sv_${i}">—</b></div>`).join('');
+  `<path id="sp_${i}"/></svg><h4 title="${STAT_FULL[i]}">${d[0]}</h4><b id="sv_${i}">—</b></div>`).join('');
 function spark(rows, fn) {                    // alan eğrisi, kutunun alt yarısı; ölçek pencere içi min-max
   const v = rows.map(fn).filter(y => y != null && isFinite(y));
   if (v.length < 2) return '';
@@ -1530,6 +1528,7 @@ function etab(p) {
   if (ck.dataset.tab === p) go(); else { ck.classList.add('xfer'); etabT = setTimeout(go, 190); }
   try { localStorage.setItem('bms_etab', p); } catch (e) {}
 }
+$('ck_x').addEventListener('click', () => etab('none'));
 $('etabs').addEventListener('click', ev => { const b = ev.target.closest('button[data-p]'); if (b) etab(b.dataset.p); });
 $('csv').addEventListener('click', () => {
   const cols = ['t_ms', 'run_id', 'state', 'cause', 'soc', 'soh', 'temp', 'ts', 't_meas', 'i_meas', 'i_allow', 'i_chg', 'psi',
@@ -5979,6 +5978,15 @@ void main() {
   .cockpit[data-tab="none"] .etabs.rs { transform:translate(-50%,-10px); }
   .cockpit[data-tab="none"] .stage .pin { opacity:0; pointer-events:none; }
   .cockpit .stage .sm3d canvas.hot { cursor:pointer; }
+  .ck-x { position:absolute; z-index:6; top:62px; right:16px; width:36px; height:36px; display:grid; place-items:center; padding:0;
+          border:1px solid var(--gline); border-radius:50%; background:var(--glass); color:#8ea0b4; cursor:pointer;
+          backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:opacity .45s var(--ez), color .2s, border-color .2s; }
+  .ck-x svg { width:16px; height:16px; }
+  .demobar .tag { display:none; }                        /* başlıkta "Replay" durumu zaten yazıyor */
+  .ck-x:hover { color:#fff; border-color:color-mix(in srgb, var(--acc) 60%, transparent); }
+  .ck-x:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .cockpit[data-tab="none"] .ck-x { opacity:0; pointer-events:none; }
+  @media (max-width:760px) { .ck-x { position:fixed; top:auto; bottom:16px; right:16px; } }
   .vign { position:absolute; inset:0; pointer-events:none; z-index:1;
           background:radial-gradient(ellipse 85% 75% at 50% 50%, transparent 55%, rgba(0,0,0,.6) 100%); }
   :root[data-ptheme="light"] .vign { opacity:.5; }
