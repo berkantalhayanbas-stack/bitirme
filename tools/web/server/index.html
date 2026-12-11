@@ -287,9 +287,10 @@
   /* ---- açılış: paneller sırayla kayarak gelir */
   @keyframes slidein { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
   /* yalnız açılışta (body.boot ~1 s): sonradan eklenen sınıf (bant parlaması) animasyonu yeniden başlatmasın */
-  .boot #ov > *, .boot .grid > .card { animation:slidein .5s ease-out both; }
-  .boot #ov > :nth-child(2) { animation-delay:.06s; } .boot #ov > :nth-child(3) { animation-delay:.12s; }
-  .boot #ov > :nth-child(4) { animation-delay:.18s; } .boot #ov > :nth-child(n+5) { animation-delay:.24s; }
+  /* sınıf adı pageboot: "boot" açılış perdesinin stilini (gizli, tam kaplayan) gövdeye de uyguluyordu */
+  .pageboot #ov > *, .pageboot .grid > .card { animation:slidein .5s ease-out both; }
+  .pageboot #ov > :nth-child(2) { animation-delay:.06s; } .pageboot #ov > :nth-child(3) { animation-delay:.12s; }
+  .pageboot #ov > :nth-child(4) { animation-delay:.18s; } .pageboot #ov > :nth-child(n+5) { animation-delay:.24s; }
   @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 
   /* ==== sade görünüm katmanı (2026-12-06): Polestar gösterge ekranı + Rivian renk kuralı örnek alındı.
@@ -690,7 +691,7 @@
   .boot svg.vlogo { animation:vGlow 1.4s ease-in-out 3.6s; }
 </style>
 </head>
-<body class="boot">
+<body class="pageboot">
 <header>
   <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M7 10l-2 2h4l-2 2"/></svg>EV Battery</h1>
   <span id="fresh"><i class="live"></i>connecting…</span>
@@ -824,10 +825,8 @@
     </div>
     <div class="card"><h2>Pack temperature <small id="h_tnow">—</small></h2><canvas class="hspark" id="h_tspark"></canvas>
       <dl class="hkv"><dt>Hottest series (model)</dt><dd id="h_thot">—</dd><dt>Spread (model)</dt><dd id="h_tspr">—</dd></dl></div>
-  </aside>
-  <aside class="hud hud-r" id="hud_r">
-    <div class="card"><h2>Active faults <small>latest first</small></h2><ul class="alerts" id="alerts"><li class="muted">None</li></ul></div>
-    <div class="card"><h2>Health and wear</h2>
+    <!-- sağlık ve aşınma Battery çekmecesindeki kutularda zaten var: tekrar olmasın diye gizli (veri güncellenmeye devam eder) -->
+    <div class="card" hidden><h2>Health and wear</h2>
       <div class="hgauge">
         <figure><svg viewBox="0 0 130 80"><path class="bg" d="M12 70 A53 53 0 0 1 118 70" fill="none" stroke-width="9" stroke-linecap="round"/>
           <path class="fg" id="h_soharc" d="M12 70 A53 53 0 0 1 118 70" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="166.5" stroke-dashoffset="166.5" stroke="var(--good)"/>
@@ -837,6 +836,9 @@
           <text x="65" y="66" text-anchor="middle" id="h_psi">—</text></svg><figcaption id="h_psicap" title="× 1 driving = full-depth cycling at 0.5C, 25 °C; × 1 parked = resting at 50 % charge, 25 °C (ageing model fitted on 40 real LG M50T cells)">Wear</figcaption></figure>
       </div>
     </div>
+  </aside>
+  <aside class="hud hud-r" id="hud_r">
+    <div class="card"><h2>Active faults <small>latest first</small></h2><ul class="alerts" id="alerts"><li class="muted">None</li></ul></div>
   </aside>
   <!-- 19 seri termal şerit (Battery): tek ölçülen sıcaklıktan model tahmini, Series_01..19 -->
   <div class="thermo hud" id="thermo" aria-label="Estimated temperature of the 19 series groups"><div class="tq" id="thermo_s"></div>
@@ -1506,6 +1508,7 @@ $('tabs').addEventListener('click', ev => {
   $('tabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b));
   $('ov').hidden = b.dataset.v !== 'ov'; $('eng').hidden = b.dataset.v !== 'eng';
   if (b.dataset.v === 'eng') etab('none');            // Technical yalnız araçla açılır
+  else if (typeof bootScene === 'function') bootScene();   // açılış animasyonu Overview ilk görüldüğünde (bir kez)
   if (window.v3dHost) window.v3dHost();               // 3B sahne görünen sekmeye taşınır
   if (b.dataset.v === 'eng') { Object.values(ch).forEach(c => c.resize()); cRtt.resize(); }
   draw();
@@ -1654,12 +1657,19 @@ function wing(id, n) {
 let introT = 0;
 let booting = false, puWait = false;
 // VOLTARIS açılışı: sayfa açılınca bir kez (≈5,5 s); bitince dilim taraması (powerUp) başlar
+// zamanlayıcılar animasyon ekranda gerçekten başlayınca (ilk çizilen kare) kurulur: sayfa açılışında ağır 3B hazırlığı
+// ilk çizimi geciktirdiğinde perde logo çizilmeden kapanıyordu. Overview gizliyken oynatılmaz, ilk görüldüğünde oynar
+let bootDone = false;
 function bootScene() {
+  if (bootDone || $('ov').hidden) return;
+  bootDone = true;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.querySelector('.cluster.rs'), b = $('boot');
   booting = true; c.classList.add('booting');
-  setTimeout(() => b.classList.add('out'), 4900);
-  setTimeout(() => { booting = false; c.classList.remove('booting'); b.classList.remove('out'); if (puWait) { puWait = false; powerUp(); } }, 5500);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    setTimeout(() => b.classList.add('out'), 4900);
+    setTimeout(() => { booting = false; c.classList.remove('booting'); b.classList.remove('out'); if (puWait) { puWait = false; powerUp(); } }, 5500);
+  }));
 }
 function powerUp() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2037,7 +2047,7 @@ draw = function () { if (!$('eng').hidden) drawEng(); };
 try { const v = localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').querySelector('[data-v="eng"]').click(); } catch (e) {}
 // Technical her açılışta yalnız araçla başlar (data-tab none); katmanlar etkileşimle açılır
 
-document.body.classList.add('boot'); setTimeout(() => document.body.classList.remove('boot'), 1200);
+document.body.classList.add('pageboot'); setTimeout(() => document.body.classList.remove('pageboot'), 1200);
 (DEMO ? demoInit() : Promise.resolve()).then(() => { live(); runs(); link(); tests(); });
 setInterval(tests, 2000);
 remoteStat(); setInterval(remoteStat, 1000);
@@ -6027,14 +6037,15 @@ void main() {
   .cockpit :is(.hud-l,.hud-r,.drawer) { opacity:0; pointer-events:none; filter:blur(5px); }
   .hud-l { top:108px; left:16px; width:clamp(230px,21vw,290px); transform:translateX(-30px); }
   .hud-r { top:108px; right:16px; width:clamp(240px,22vw,300px); transform:translateX(30px); }
-  .cockpit:is([data-tab="dec"],[data-tab="net"]) .hud-r { right:auto; left:16px; transform:translateX(-30px); }
-  .cockpit:is([data-tab="sum"],[data-tab="bat"]) .hud-l,
-  .cockpit:is([data-tab="sum"],[data-tab="dec"],[data-tab="net"]) .hud-r,
+  .cockpit[data-tab="dec"] .hud-r { right:auto; left:16px; transform:translateX(-30px); }
+  /* her panel yalnız kendi sekmesinde (2026-12-11): batarya + sağlık Battery'de, arızalar Decisions'ta */
+  .cockpit[data-tab="bat"] .hud-l,
+  .cockpit[data-tab="dec"] .hud-r,
   .drawer.on { opacity:1; pointer-events:auto; transform:none; filter:none; }
   .drawer { overflow:auto; overscroll-behavior:contain; padding:6px 4px; scrollbar-width:thin; }
   .drawer-r { top:108px; right:16px; bottom:16px; width:clamp(380px,38vw,500px); transform:translateX(44px); }
   .drawer-b { left:16px; right:16px; bottom:16px; transform:translateY(36px); }
-  .drawer-b.slim { left:calc(clamp(230px,21vw,290px) + 32px); right:calc(clamp(240px,22vw,300px) + 32px); max-height:30%; }
+  .drawer-b.slim { left:max(16px, calc(50% - 480px)); right:max(16px, calc(50% - 480px)); max-height:30%; }   /* Summary yalnız şerit: ortada */
   .drawer-b.tall { height:44%; }
   /* sekme geçişi: önce hepsi hızla söner (xfer), sonra yeni katmanlar sırayla gelir */
   .cockpit.xfer :is(.hud-l,.hud-r,.drawer,.thermo) { opacity:0 !important; transition-duration:.18s; }
@@ -6096,7 +6107,7 @@ void main() {
                                                          margin:10px 12px; transform:none !important; filter:none !important; }
     .etabs.rs { display:flex; flex-wrap:wrap; justify-content:center; left:auto; }
     .cockpit :is(.hud-l,.hud-r,.drawer,.thermo):not(.on) { display:none; }
-    .cockpit:is([data-tab="sum"],[data-tab="bat"]) .hud-l, .cockpit:is([data-tab="sum"],[data-tab="dec"],[data-tab="net"]) .hud-r,
+    .cockpit[data-tab="bat"] .hud-l, .cockpit[data-tab="dec"] .hud-r,
     .cockpit[data-tab="bat"] .thermo { display:block; opacity:1; pointer-events:auto; }
     .drawer-b.slim .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
@@ -6297,7 +6308,8 @@ void main() {
   const series = [], bars = [], anchors = {}; let hv = null, packBox = null, sensT = null, sensI = null;
   const inPack = o => { for (let p = o; p; p = p.parent) if (/^Battery_Pack/.test(p.name)) return true; return false; };
   const B2T = (x, y, z) => new T.Vector3(x, z, -y);   // Blender Z-up -> glTF Y-up
-  const bin = Uint8Array.from(atob(window.V3D_GLB), c => c.charCodeAt(0)).buffer;
+  // base64 -> ikili: düz döngü (Uint8Array.from + eşleme fonksiyonu 3 MB'ta ana iş parçacığını ~1-2 s kilitliyordu)
+  const bin = (() => { const t = atob(window.V3D_GLB), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u.buffer; })();
   let ready = false, cur = null;
   new GLTFLoader().parse(bin, '', g => {
     const root = g.scene;
