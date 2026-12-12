@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EV BMS Dashboard</title>
+<script>
+/* tez/sunum görüntüleri (yalnız yerel, tools/web/shots.py): ?font=lm tezin Latin Modern yazı tipi (mock_server
+ * /fonts/ altında MiKTeX'ten verir; hostingde font yok), ?tab=ov|eng, ?etab=sum|bat|dec|net|tst; demo için
+ * scene/at/pause; ?shot: oynatma çubuğu ve bağlantı yazısı gizli. Parametresiz açılışta hiçbir şey değişmez. */
+const QP = new URLSearchParams(location.search), LM = QP.get('font') === 'lm', SHOT = QP.has('shot');
+if (SHOT) document.write('<style>#demobar, #fresh { display:none !important; } *, *::before, *::after { animation:none !important; transition:none !important; }</style>');
+if (LM) document.write(`<style>
+  @font-face { font-family:"LM Roman"; src:url(fonts/lmroman10-regular.otf); font-weight:100 500; }
+  @font-face { font-family:"LM Roman"; src:url(fonts/lmroman10-bold.otf); font-weight:600 900; }
+  html body, html body * { font-family:"LM Roman",serif !important; }
+</style>`);
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jura:wght@300;400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <!-- yalnız gece (koyu) görünüm: tema seçimi kaldırıldı (2026-12-11) -->
@@ -1106,7 +1118,7 @@ const crossPlugin = { id: 'cross', afterDraw(ch) {
   const { ctx, chartArea: A } = ch, x = a[0].element.x;
   ctx.save(); ctx.strokeStyle = C.axis; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, A.top); ctx.lineTo(x, A.bottom); ctx.stroke(); ctx.restore(); } };
 Chart.register(refPlugin, crossPlugin);
-Chart.defaults.font.family = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+Chart.defaults.font.family = LM ? '"LM Roman",serif' : 'system-ui,-apple-system,"Segoe UI",sans-serif';
 Chart.defaults.font.size = 11.5;
 Chart.defaults.color = C.fg2;
 
@@ -1180,7 +1192,7 @@ function strip(cv, rows, x0, x1) {
     const s = +r.state, last = segs[segs.length - 1];
     if (last && last.s === s && r.t_ms - last.t1 < 1000) last.t1 = r.t_ms; else segs.push({ s, t0: r.t_ms, t1: r.t_ms });
   }
-  ctx.font = '600 11px system-ui'; ctx.textBaseline = 'middle';
+  ctx.font = LM ? '600 11px "LM Roman"' : '600 11px system-ui'; ctx.textBaseline = 'middle';
   for (const g of segs) {
     const a = Math.max(0, px(g.t0)), b = Math.min(w, px(g.t1 + 100));
     if (b <= a) continue;
@@ -1265,7 +1277,13 @@ async function demoInit() {
   $('demobar').hidden = false;
   demo.d = demo.d ?? await demoLoad();
   $('demo_scene').innerHTML = demo.d.scenes.map((s, k) => `<option value="${k}">${k + 1}. ${esc(s.name)}</option>`).join('');
-  demo.scene = 0; demoUi(); demoProg();
+  demo.scene = 0;
+  if (QP.has('scene')) {                     // görüntü için: sahne (1..), sahnede at saniye, pause
+    const k = Math.max(0, Math.min(demo.d.scenes.length - 1, +QP.get('scene') - 1));
+    demo.scene = k;  demo.cur = Math.min(sceneEnd(k) - 1, demo.d.scenes[k].row + 10 * (+QP.get('at') || 0));  demo.reset = true;
+  }
+  if (QP.has('pause')) demo.pause = true;
+  demoUi(); demoProg();
   $('demo_scene').addEventListener('change', ev => demoJump(+ev.target.value));
   $('demo_speed').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { demo.speed = +b.dataset.x; demoUi(); } });
   $('demo_pause').addEventListener('click', () => { demo.pause = !demo.pause; demoUi(); });
@@ -1702,6 +1720,7 @@ function wingSet(id, frac, lim, chg) {
 const TW = {}; let twOn = false, twT = 0, lastSt = -1, pulseT = 0;
 function tween(k, to, apply) {
   const t = TW[k] ?? (TW[k] = { v: to }); t.to = to; t.apply = apply;
+  if (SHOT) { t.v = to; apply(to); return; }     // görüntü: değer hemen hedefte
   if (!twOn) { twOn = true; twT = 0; requestAnimationFrame(twStep); }
 }
 function twStep(ts) {
@@ -2044,7 +2063,8 @@ $('rbtns').addEventListener('click', async ev => {
 // grafikler yalnız Technical details açıkken çizilir (Overview'da grafik yok)
 const drawEng = draw;
 draw = function () { if (!$('eng').hidden) drawEng(); };
-try { const v = localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').querySelector('[data-v="eng"]').click(); } catch (e) {}
+try { const v = QP.get('tab') ?? localStorage.getItem('bms_tab'); if (v === 'eng') $('tabs').querySelector('[data-v="eng"]').click(); } catch (e) {}
+if (QP.has('etab')) setTimeout(() => etab(QP.get('etab')), 400);   // görüntü için: Technical alt sekmesi
 // Technical her açılışta yalnız araçla başlar (data-tab none); katmanlar etkileşimle açılır
 
 document.body.classList.add('pageboot'); setTimeout(() => document.body.classList.remove('pageboot'), 1200);
