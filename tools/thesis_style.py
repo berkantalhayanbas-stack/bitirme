@@ -51,8 +51,19 @@ def seq_cmap(name="thesis_blue"):
 
 def apply(font_size=9):
     """rcParams'ı tez stiline ayarla."""
+    # yazı tipi: tezin Latin Modern'i (MiKTeX OTF dosyaları kaydedilir); LM'de olmayan glif (≈, μ)
+    # ve MiKTeX'siz makine için DejaVu yedek (matplotlib >= 3.6 glif glif yedeğe düşer)
+    import os
+    from matplotlib import font_manager as fm
+    lm_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "MiKTeX", "fonts", "opentype", "public", "lm")
+    for f in ("lmroman10-regular.otf", "lmroman10-bold.otf", "lmroman10-italic.otf", "lmroman10-bolditalic.otf"):
+        p = os.path.join(lm_dir, f)
+        if os.path.isfile(p):
+            fm.fontManager.addfont(p)
     mpl.rcParams.update({
-        "font.family": "DejaVu Sans",          # °, µ, Ψ, Türkçe karakterler her makinede
+        "font.family": ["Latin Modern Roman", "DejaVu Serif"],
+        "mathtext.fontset": "cm",              # $...$ ifadeleri de Computer Modern (LaTeX)
+        "axes.unicode_minus": True,
         "font.size": font_size,
         "axes.titlesize": font_size + 0.5,
         "axes.titleweight": "normal",
